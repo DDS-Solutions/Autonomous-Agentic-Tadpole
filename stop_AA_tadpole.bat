@@ -1,16 +1,15 @@
 @echo off
-chcp 65001 >nul
 setlocal disabledelayedexpansion
 cd /d "%~dp0"
 
-echo 🛑 [System] Initiating graceful Tadpole OS shutdown...
+echo [System] Initiating graceful Tadpole OS shutdown...
 echo.
 
-:: ─────────────────────────────────────────────────────────────
-:: Step 1: Read PORT and admin/operator token from .env with
-::         delayed expansion disabled so '!' in tokens is preserved.
-::         Prefer NEURAL_TOKEN_ADMIN when tiered RBAC is active.
-:: ─────────────────────────────────────────────────────────────
+REM -------------------------------------------------------------
+REM Step 1: Read PORT and admin/operator token from .env with
+REM         delayed expansion disabled so '!' in tokens is preserved.
+REM         Prefer NEURAL_TOKEN_ADMIN when tiered RBAC is active.
+REM -------------------------------------------------------------
 set "RAW_PORT=8000"
 set "NEURAL_TOKEN="
 set "NEURAL_TOKEN_ADMIN="
@@ -37,13 +36,13 @@ if "%NEURAL_TOKEN_ADMIN:~0,1%"=="'" if "%NEURAL_TOKEN_ADMIN:~-1%"=="'" set "NEUR
 set "SHUTDOWN_TOKEN=%NEURAL_TOKEN%"
 if defined NEURAL_TOKEN_ADMIN set "SHUTDOWN_TOKEN=%NEURAL_TOKEN_ADMIN%"
 
-:: SEC-ARGV: Never pass secret tokens in command-line arguments (visible in Win32_Process.CommandLine).
-:: Write headers to a short-lived temporary config file and delete immediately after execution.
+REM SEC-ARGV: Never pass secret tokens in command-line arguments (visible in Win32_Process.CommandLine).
+REM Write headers to a short-lived temporary config file and delete immediately after execution.
 set "CURL_CFG=%TEMP%\tad_shutdown_%RANDOM%_%TIME:~6,2%.cfg"
 > "%CURL_CFG%" echo header = "Content-Type: application/json"
 if defined SHUTDOWN_TOKEN >> "%CURL_CFG%" echo header = "Authorization: Bearer %SHUTDOWN_TOKEN%"
 
-echo ⏳ Calling graceful shutdown: POST http://127.0.0.1:%PORT%/v1/engine/shutdown
+echo [Shutdown] Calling graceful shutdown: POST http://127.0.0.1:%PORT%/v1/engine/shutdown
 curl -s -X POST "http://127.0.0.1:%PORT%/v1/engine/shutdown" ^
      -K "%CURL_CFG%" ^
      --max-time 8 ^
@@ -51,38 +50,38 @@ curl -s -X POST "http://127.0.0.1:%PORT%/v1/engine/shutdown" ^
 del /f /q "%CURL_CFG%" 2>nul
 echo.
 
-:: Wait for the engine to persist state and exit cleanly (it self-exits after 500ms)
-echo ⏳ Waiting 4s for engine to flush and exit...
+REM Wait for the engine to persist state and exit cleanly (it self-exits after 500ms)
+echo [Shutdown] Waiting 4s for engine to flush and exit...
 timeout /t 4 /nobreak >nul
 
-:: ─────────────────────────────────────────────────────────────
-:: Step 2: Locale-agnostic check — only force-terminate if the
-::         engine process bound to PORT is still listening, then
-::         close the backend launcher console window if open.
-:: ─────────────────────────────────────────────────────────────
+REM -------------------------------------------------------------
+REM Step 2: Locale-agnostic check - only force-terminate if the
+REM         engine process bound to PORT is still listening, then
+REM         close the backend launcher console window if open.
+REM -------------------------------------------------------------
 set "ENGINE_STILL_RUNNING=0"
 for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort %PORT% -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"`) do (
     set "ENGINE_STILL_RUNNING=1"
-    echo ⚠️  Engine PID %%P still active after graceful shutdown — terminating...
+    echo [WARNING] Engine PID %%P still active after graceful shutdown - terminating...
     taskkill /F /PID %%P /T >nul 2>nul
 )
 if "%ENGINE_STILL_RUNNING%"=="0" (
-    echo ✅ Engine exited cleanly.
+    echo [OK] Engine exited cleanly.
 )
 taskkill /FI "WINDOWTITLE eq Tadpole Engine [Backend]*" /T /F >nul 2>nul
 
-:: ─────────────────────────────────────────────────────────────
-:: Step 3: Stop ONLY the Tadpole dashboard window (wildcard matches
-::         dynamic CMD title suffix like " - npm run dev") plus
-::         locale-agnostic port 5173 fallback — NOT all node.exe.
-:: ─────────────────────────────────────────────────────────────
-echo ⏳ Stopping Dashboard UI...
+REM -------------------------------------------------------------
+REM Step 3: Stop ONLY the Tadpole dashboard window (wildcard matches
+REM         dynamic CMD title suffix like " - npm run dev") plus
+REM         locale-agnostic port 5173 fallback - NOT all node.exe.
+REM -------------------------------------------------------------
+echo [Shutdown] Stopping Dashboard UI...
 taskkill /FI "WINDOWTITLE eq Tadpole Dashboard [Frontend]*" /T /F >nul 2>nul
 for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"`) do (
     taskkill /F /PID %%P /T >nul 2>nul
 )
 
 echo.
-echo ✅ Tadpole OS shut down cleanly. State persisted to database.
+echo [OK] Tadpole OS shut down cleanly. State persisted to database.
 echo.
 pause
