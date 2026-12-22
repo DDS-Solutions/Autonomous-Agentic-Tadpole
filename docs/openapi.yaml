@@ -1795,7 +1795,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericResponse'
+                $ref: '#/components/schemas/AudioCapabilitiesResponse'
         "401":
           description: Unauthorized
           content:
@@ -1947,29 +1947,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
-        "401":
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
-        "403":
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
-  /v1/engine/audio/capabilities:
-    get:
-      tags: [engine]
-      summary: "Get live audio engine capabilities (TTS & STT)"
-      responses:
-        "200":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AudioCapabilitiesResponse'
         "401":
           description: Unauthorized
           content:

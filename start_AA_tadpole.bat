@@ -12,6 +12,7 @@ echo.
 where node >nul 2>nul || (echo [ERROR] Node.js not found in PATH. Install Node.js 22+ and retry. & pause & exit /b 1)
 where cargo >nul 2>nul || (echo [ERROR] Rust cargo not found in PATH. Install rustup/cargo and retry. & pause & exit /b 1)
 where python >nul 2>nul || (echo [ERROR] Python not found in PATH. Install Python 3.11+ and retry. & pause & exit /b 1)
+where curl >nul 2>nul || (echo [ERROR] curl not found in PATH. Ensure Windows curl.exe is available and retry. & pause & exit /b 1)
 if not exist "node_modules" (
     echo [Setup] Installing frontend dependencies via npm install...
     call npm install || (echo [ERROR] npm install failed. & pause & exit /b 1)
@@ -21,20 +22,25 @@ if not exist "node_modules" (
 :: Pre-flight: check .env exists
 :: ─────────────────────────────────────────────────────────────
 if not exist ".env" (
-    echo [.env] No .env found. Launching Day-1 bootstrapper (execution\tadpole_init.py)...
+    echo [.env] No .env found. Launching Day-1 bootstrapper: execution\tadpole_init.py...
     python execution\tadpole_init.py
     if not exist ".env" (
-        echo [ERROR] .env file still missing. Run `npm run init` or copy .env.example to .env.
+        echo [ERROR] .env file still missing. Run npm run init or copy .env.example to .env.
         pause
         exit /b 1
     )
 )
 
-:: Read PORT from .env (default 8000)
-set "PORT=8000"
-for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
-    if /i "%%A"=="PORT" set "PORT=%%~B"
+:: Read PORT from .env (default 8000; strips quotes, whitespace, and inline comments)
+set "RAW_PORT=8000"
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%~A"=="PORT" set "RAW_PORT=%%B"
 )
+set "RAW_PORT=!RAW_PORT:"=!"
+set "RAW_PORT=!RAW_PORT:'=!"
+set "PORT=8000"
+for /f "tokens=1 delims=# " %%V in ("!RAW_PORT!") do set "PORT=%%V"
+if not defined PORT set "PORT=8000"
 
 :: ─────────────────────────────────────────────────────────────
 :: Pre-flight: locale-agnostic TCP port availability checks
@@ -57,17 +63,17 @@ if !errorlevel! neq 0 (
 :: Step 1: Start backend — use /k so window STAYS open on crash
 :: ─────────────────────────────────────────────────────────────
 echo [Kernel] Starting Sovereign Kernel on port !PORT!...
-start "Tadpole Engine [Backend]" cmd /k "npm run engine"
+start "Tadpole Engine [Backend]" cmd /k "call npm run engine"
 
 :: ─────────────────────────────────────────────────────────────
 :: Step 2: Poll /health until ready (up to 600s for cold Rust builds)
 :: ─────────────────────────────────────────────────────────────
-echo [Kernel] Waiting for heartbeat on http://localhost:!PORT!/health (first cold Rust build may take 3-5 min)...
+echo [Kernel] Waiting for heartbeat on http://127.0.0.1:!PORT!/health (first cold Rust build may take 3-5 min)...
 set "READY=0"
 set "ATTEMPTS=0"
 :HEALTH_POLL
     timeout /t 3 /nobreak >nul
-    curl -s --max-time 2 "http://localhost:!PORT!/health" | findstr "tadpole_online" >nul
+    curl -s --max-time 2 "http://127.0.0.1:!PORT!/health" | findstr "tadpole_online" >nul
     if !errorlevel! == 0 (
         set "READY=1"
         goto HEALTH_DONE
@@ -75,7 +81,8 @@ set "ATTEMPTS=0"
     set /a ATTEMPTS+=1
     if !ATTEMPTS! geq 200 goto HEALTH_TIMEOUT
     set /a MOD=ATTEMPTS %% 5
-    if !MOD! == 0 echo    Elapsed ~!ATTEMPTS!x3s — still compiling/initializing kernel...
+    set /a ELAPSED=ATTEMPTS * 3
+    if !MOD! == 0 echo    Elapsed ~!ELAPSED!s — still compiling/initializing kernel...
     goto HEALTH_POLL
 
 :HEALTH_TIMEOUT
@@ -91,7 +98,7 @@ echo.
 :: Step 3: Start frontend — also /k to persist on crash
 :: ─────────────────────────────────────────────────────────────
 echo [UI] Starting Dashboard UI...
-start "Tadpole Dashboard [Frontend]" cmd /k "npm run dev"
+start "Tadpole Dashboard [Frontend]" cmd /k "call npm run dev"
 
 :: Verify frontend binds port 5173 (up to 15s, locale-agnostic)
 set "UI_READY=0"
@@ -111,6 +118,6 @@ if !UI_READY! == 0 (
     echo [SUCCESS] Both systems are running.
 )
 echo Dashboard: http://localhost:5173
-echo Engine:    http://localhost:!PORT!
+echo Engine:    http://127.0.0.1:!PORT!
 echo.
 pause

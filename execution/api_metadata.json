@@ -21,6 +21,7 @@
   "success_response_map": {
     "GET /v1/agents": "AgentResponseList",
     "GET /v1/agents/{id}": "AgentResponse",
+    "GET /v1/engine/audio/capabilities": "AudioCapabilitiesResponse",
     "POST /v1/engine/speak": "SpeechResponse",
     "POST /v1/engine/transcribe": "TranscribeResponse",
     "POST /v1/engine/deploy": "DeployResponse",
