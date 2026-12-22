@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Agent_Manager from './Agent_Manager';
 import { use_agent_store } from '../stores/agent_store';
+import { use_notification_store } from '../stores/notification_store';
 import { use_role_store } from '../stores/role_store';
 import { get_settings } from '../stores/settings_store';
 
@@ -124,7 +125,7 @@ describe('Agent_Manager', () => {
         expect(add_agent).toHaveBeenCalled();
     });
 
-    it('enforces agent limit', () => {
+    it('enforces agent limit with non-blocking toast notification', () => {
         // Mock 25 agents
         const many_agents = Array.from({ length: 25 }, (_, i) => ({ id: `${i}`, name: `Agent ${i}`, role: 'Dev', category: 'user' }));
         vi.mocked(use_agent_store).mockReturnValue({
@@ -132,11 +133,21 @@ describe('Agent_Manager', () => {
             fetch_agents: vi.fn(),
         } as any);
 
-        window.alert = vi.fn();
+        const alert_spy = vi.fn();
+        window.alert = alert_spy;
+        const add_notification_spy = vi.spyOn(use_notification_store.getState(), 'add_notification');
+
         render(<Agent_Manager />);
         
         fireEvent.click(screen.getByText('agent_manager.btn_add'));
-        expect(window.alert).toHaveBeenCalledWith('agent_manager.error_limit_reached');
+        expect(alert_spy).not.toHaveBeenCalled();
+        expect(add_notification_spy).toHaveBeenCalledWith(
+            expect.objectContaining({
+                severity: 'warning',
+                message: 'agent_manager.error_limit_reached',
+            })
+        );
+        add_notification_spy.mockRestore();
     });
 
     it('shows recruited user agents in the AI Swarm tab', () => {

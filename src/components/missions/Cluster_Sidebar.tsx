@@ -88,7 +88,7 @@ export const Cluster_Sidebar: React.FC<ClusterSidebarProps> = ({
             </div>
 
             {show_create_modal && (
-                <div className="sovereign-card animate-in slide-in-from-top-2 border-green-500/30 bg-green-500/5">
+                <div className="sovereign-card border-green-500/30 bg-green-500/5">
                     <h4 className="sovereign-header-text !text-green-400 mb-3">{i18n.t('missions.header_create_cluster')}</h4>
                     <div className="space-y-3">
                         <input

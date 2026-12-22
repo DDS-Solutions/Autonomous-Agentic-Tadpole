@@ -78,7 +78,7 @@ export default class Error_Boundary extends Component<Props, State> {
             if (this.props.fallback) return this.props.fallback;
 
             return (
-                <div className="flex flex-col items-center justify-center p-8 border border-red-900/50 bg-red-950/10 rounded-3xl backdrop-blur-sm animate-in fade-in zoom-in duration-300">
+                <div className="flex flex-col items-center justify-center p-8 border border-red-900/50 bg-red-950/10 rounded-xl backdrop-blur-sm">
                     <div className="p-4 bg-red-900/20 rounded-full mb-4">
                         <AlertCircle className="w-8 h-8 text-red-500" />
                     </div>

@@ -71,7 +71,7 @@ export const System_Log: React.FC<System_Log_Props> = ({ is_detached_view = fals
                     <div className="text-zinc-600 italic text-center mt-10">{i18n.t('dashboard.log_empty')}</div>
                 )}
                 {(logs || []).map((log) => (
-                    <div key={log.id} className="space-y-1 group animate-in fade-in slide-in-from-left-4 duration-500 ease-out">
+                    <div key={log.id} className="space-y-1 group">
                         <div className="flex items-center gap-2">
                             <span className="text-zinc-500 text-[10px]">
                                 {is_client ? get_safe_date(log.timestamp)?.toLocaleTimeString([], { hour12: false }) || '--:--:--' : '--:--:--'}

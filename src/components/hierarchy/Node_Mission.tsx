@@ -54,7 +54,7 @@ export const Node_Mission: React.FC<Node_Mission_Props> = ({ agent, is_active, m
             )}
 
             {agent.workspace_path?.includes('shared') && (
-                <div className="flex items-center gap-1 text-[10px] font-mono text-green-400/60 uppercase animate-in fade-in slide-in-from-right-2">
+                <div className="flex items-center gap-1 text-[10px] font-mono text-green-400/60 uppercase">
                     <Users size={10} strokeWidth={3} />
                     <span>{i18n.t('agent_card.label_cluster_hub')}</span>
                 </div>

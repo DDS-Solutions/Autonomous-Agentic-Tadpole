@@ -221,7 +221,7 @@ SELECT * FROM agents LIMIT 5;
 ### Trace a failing test
 
 ```bash
-RUST_BACKTRACE=1 cargo test --bin server-rs -- routes::my_test --nocapture
+RUST_BACKTRACE=1 cargo test --manifest-path server-rs/Cargo.toml --lib -- routes::my_test --nocapture
 ```
 
 ### Check audit trail

@@ -111,7 +111,7 @@ cargo run --manifest-path server-rs/Cargo.toml --features vector-memory
 cargo run --manifest-path server-rs/Cargo.toml --features vector-memory,neural-audio
 ```
 
-> **Note:** When `vector-memory` is disabled, memory endpoints return `501 Not Implemented`. The IKS still stores and retrieves text; it just has no semantic search.
+> **Note:** When `vector-memory` is disabled, semantic vector search (`GET /v1/knowledge/search`) is not compiled (matching `DELETE /{id}` and returning `405 Method Not Allowed`). BM25 lexical search (`GET /v1/memory/search/bm25`), TrustGraph entity traversal, and SQLite fallback memories (`GET /v1/search/memory`, `/v1/agents/{id}/memories`) remain active by default.
 
 ---
 

@@ -169,7 +169,7 @@ pub async fn get_template_catalog(
                 let mut response = (StatusCode::OK, Json(&cache.data)).into_response();
                 response
                     .headers_mut()
-                    .insert("X-Catalog-Stale", "true".parse().unwrap());
+                    .insert("X-Catalog-Stale", axum::http::HeaderValue::from_static("true"));
                 return Ok(response);
             }
             Err(AppError::BadRequest(format!(
@@ -184,7 +184,7 @@ pub async fn get_template_catalog(
                 let mut response = (StatusCode::OK, Json(&cache.data)).into_response();
                 response
                     .headers_mut()
-                    .insert("X-Catalog-Stale", "true".parse().unwrap());
+                    .insert("X-Catalog-Stale", axum::http::HeaderValue::from_static("true"));
                 return Ok(response);
             }
             Err(AppError::InternalServerError(format!(

@@ -88,25 +88,13 @@ pub async fn create_job_handler(
     req.agent_id = req.agent_id.trim().to_string();
 
     // 2. Validate agent and workflow targets
-    if req.workflow_id.is_none() {
-        if req.agent_id.is_empty() {
-            return Err(AppError::BadRequest(
-                "agent_id is required when workflow_id is not specified".to_string(),
-            ));
-        }
-        if !state.registry.agents.contains_key(&req.agent_id) {
-            return Err(AppError::NotFound(format!(
-                "Agent '{}' not found",
-                req.agent_id
-            )));
-        }
-    } else {
-        let wf_id = req.workflow_id.as_ref().unwrap();
+    if let Some(wf_id) = req.workflow_id.as_deref() {
         let wf_exists = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM workflows WHERE id = ?1")
             .bind(wf_id)
             .fetch_one(&state.resources.pool)
             .await
-            .unwrap_or(0) > 0;
+            .map_err(AppError::Sqlx)?
+            > 0;
         if !wf_exists {
             return Err(AppError::NotFound(format!(
                 "Workflow '{}' not found. Only continuity workflows can be scheduled.",
@@ -122,8 +110,7 @@ pub async fn create_job_handler(
             .bind(wf_id)
             .fetch_optional(&state.resources.pool)
             .await
-            .ok()
-            .flatten();
+            .map_err(AppError::Sqlx)?;
 
             if let Some(agent) = step_agent {
                 req.agent_id = agent;
@@ -135,6 +122,18 @@ pub async fn create_job_handler(
                 ));
             }
         } else if !state.registry.agents.contains_key(&req.agent_id) {
+            return Err(AppError::NotFound(format!(
+                "Agent '{}' not found",
+                req.agent_id
+            )));
+        }
+    } else {
+        if req.agent_id.is_empty() {
+            return Err(AppError::BadRequest(
+                "agent_id is required when workflow_id is not specified".to_string(),
+            ));
+        }
+        if !state.registry.agents.contains_key(&req.agent_id) {
             return Err(AppError::NotFound(format!(
                 "Agent '{}' not found",
                 req.agent_id

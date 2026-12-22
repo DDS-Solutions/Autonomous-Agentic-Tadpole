@@ -117,30 +117,21 @@ pub async fn get_pending(
         })
         .collect();
 
-    let mut sql = "SELECT id, mission_id, agent_id, skill, params, status, created_at FROM oversight_log WHERE status = 'pending'".to_string();
-    if query.mission_id.is_some() {
-        sql.push_str(" AND mission_id = ?");
-    }
-    if query.agent_id.is_some() {
-        sql.push_str(" AND agent_id = ?");
-    }
-    if query.skill.is_some() {
-        sql.push_str(" AND skill = ?");
-    }
-    sql.push_str(" ORDER BY created_at DESC LIMIT 500");
-
-    let mut q = sqlx::query(&sql);
+    let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+        "SELECT id, mission_id, agent_id, skill, params, status, created_at FROM oversight_log WHERE status = 'pending'",
+    );
     if let Some(ref m) = query.mission_id {
-        q = q.bind(m);
+        qb.push(" AND mission_id = ").push_bind(m);
     }
     if let Some(ref a) = query.agent_id {
-        q = q.bind(a);
+        qb.push(" AND agent_id = ").push_bind(a);
     }
     if let Some(ref s) = query.skill {
-        q = q.bind(s);
+        qb.push(" AND skill = ").push_bind(s);
     }
+    qb.push(" ORDER BY created_at DESC LIMIT 500");
 
-    let db_rows = q.fetch_all(&state.resources.pool).await.map_err(AppError::Sqlx)?;
+    let db_rows = qb.build().fetch_all(&state.resources.pool).await.map_err(AppError::Sqlx)?;
     for row in db_rows {
         let Ok(id) = row.try_get::<String, _>("id") else {
             continue;

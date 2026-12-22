@@ -259,8 +259,8 @@ const Benchmark_Analytics: React.FC = () => {
             </AnimatePresence>
 
             {/* Benchmark List */}
-            <div className="rounded-2xl bg-zinc-900/30 border border-zinc-800/50 overflow-hidden">
-                <div className="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/20">
+            <div className="sovereign-panel">
+                <div className="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/40">
                     <Tooltip content={i18n.t('benchmark.tooltip_compare')} position="left">
                         <h2 className="text-lg font-semibold flex items-center gap-2 cursor-help">
                             <History size={20} className="text-zinc-400" />

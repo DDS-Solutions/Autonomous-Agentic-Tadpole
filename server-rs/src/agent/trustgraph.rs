@@ -121,20 +121,27 @@ impl TrustGraphEngine {
             let mut next_frontier = Vec::new();
 
             for chunk in current_frontier.chunks(200) {
-                let placeholders = vec!["?"; chunk.len()].join(",");
-                let query_str = format!(
+                let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
                     "SELECT id, source_entity_id, target_entity_id, relation_type, weight, mission_id \
                      FROM graph_relations \
-                     WHERE source_entity_id IN ({}) OR target_entity_id IN ({})",
-                    placeholders, placeholders
+                     WHERE source_entity_id IN (",
                 );
-
-                let mut query = sqlx::query::<sqlx::Sqlite>(&query_str);
-                for id in chunk.iter().chain(chunk.iter()) {
-                    query = query.bind(id);
+                {
+                    let mut separated = qb.separated(", ");
+                    for id in chunk {
+                        separated.push_bind(id);
+                    }
                 }
+                qb.push(") OR target_entity_id IN (");
+                {
+                    let mut separated = qb.separated(", ");
+                    for id in chunk {
+                        separated.push_bind(id);
+                    }
+                }
+                qb.push(")");
 
-                let rows = query.fetch_all(&self.pool).await?;
+                let rows = qb.build().fetch_all(&self.pool).await?;
                 for row in rows {
                     let id: String = row.get("id");
 
@@ -175,20 +182,20 @@ impl TrustGraphEngine {
         let mut nodes = Vec::new();
 
         for chunk in visited_list.chunks(200) {
-            let placeholders = vec!["?"; chunk.len()].join(",");
-            let query_str = format!(
+            let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
                 "SELECT id, name, type, description, mission_id \
                  FROM graph_entities \
-                 WHERE id IN ({})",
-                placeholders
+                 WHERE id IN (",
             );
-
-            let mut query = sqlx::query::<sqlx::Sqlite>(&query_str);
-            for id in chunk {
-                query = query.bind(id);
+            {
+                let mut separated = qb.separated(", ");
+                for id in chunk {
+                    separated.push_bind(id);
+                }
             }
+            qb.push(")");
 
-            let rows = query.fetch_all(&self.pool).await?;
+            let rows = qb.build().fetch_all(&self.pool).await?;
             for row in rows {
                 nodes.push(TrustGraphNode {
                     id: row.get("id"),

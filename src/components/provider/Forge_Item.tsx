@@ -50,7 +50,7 @@ export function Forge_Item({ model, is_editing, on_edit, on_cancel, on_save, on_
 
     if (is_editing) {
         return (
-            <div className="p-4 bg-emerald-500/[0.03] space-y-4 animate-in fade-in duration-300">
+            <div className="p-4 bg-emerald-500/[0.03] space-y-4">
                 <div className="flex gap-3">
                     <input
                         className="bg-zinc-950 border border-emerald-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 flex-1 focus:outline-none focus:border-emerald-500 font-mono"
@@ -207,7 +207,9 @@ export function Forge_Item({ model, is_editing, on_edit, on_cancel, on_save, on_
             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
                 <Tooltip content={i18n.t('provider.forge_item.tooltip_edit')} position="left">
                     <button
+                        type="button"
                         onClick={on_edit}
+                        aria-label={i18n.t('provider.forge_item.tooltip_edit')}
                         className="p-1.5 rounded hover:bg-emerald-500/10 text-zinc-700 hover:text-emerald-500"
                     >
                         <Edit2 size={12} />
@@ -215,7 +217,9 @@ export function Forge_Item({ model, is_editing, on_edit, on_cancel, on_save, on_
                 </Tooltip>
                 <Tooltip content={i18n.t('provider.forge_item.tooltip_delete')} position="left">
                     <button
+                        type="button"
                         onClick={on_delete}
+                        aria-label={i18n.t('provider.forge_item.tooltip_delete')}
                         className="p-1.5 rounded hover:bg-red-500/10 text-zinc-700 hover:text-red-500"
                     >
                         <Trash2 size={12} />

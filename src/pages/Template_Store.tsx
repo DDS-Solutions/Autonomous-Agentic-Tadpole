@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Template_Store]` or `BLUEPRINT_FETCH` in service logs.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { useModalEscape } from '../hooks/use_modal_escape';
 import { Search, Download, ShieldCheck, Filter, Store, Star, Clock, AlertTriangle, ArrowLeft, Code, X, Trash2, CheckCircle2 } from 'lucide-react';
 import { system_api_service } from '../services/system_api_service';
 import { use_notification_store } from '../stores/notification_store';
@@ -46,6 +47,12 @@ function Template_Store() {
     const [previewTemplate, setPreviewTemplate] = useState<Template | null>(null);
     const [previewConfig, setPreviewConfig] = useState<Record<string, unknown> | null>(null);
     const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+    const preview_dialog_ref = useRef<HTMLDivElement>(null);
+    const close_preview = useCallback(() => {
+        setPreviewTemplate(null);
+        setPreviewConfig(null);
+    }, []);
+    useModalEscape(Boolean(previewTemplate), close_preview, preview_dialog_ref);
 
     useEffect(() => {
         const fetchRegistry = async () => {
@@ -254,7 +261,7 @@ function Template_Store() {
                             placeholder={i18n.t('template_store.search_placeholder')}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg py-2.5 pl-10 pr-4 text-sm text-zinc-100 focus:outline-none focus:border-green-500 transition-colors"
+                            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg py-2.5 pl-10 pr-4 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors"
                         />
                     </div>
                     <div className="flex flex-col gap-4 flex-shrink-0">
@@ -405,11 +412,20 @@ function Template_Store() {
 
             {/* Preview Modal */}
             {previewTemplate && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-                    <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden relative">
-                        <button 
-                            onClick={() => { setPreviewTemplate(null); setPreviewConfig(null); }}
-                            className="absolute top-4 right-4 text-zinc-500 hover:text-zinc-100 transition-colors p-2 hover:bg-zinc-900 rounded-full z-10"
+                <div
+                    ref={preview_dialog_ref}
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 backdrop-blur-md p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={previewTemplate.name}
+                    onClick={(e) => { if (e.target === e.currentTarget) close_preview(); }}
+                >
+                    <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-800 rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden relative">
+                        <button
+                            type="button"
+                            onClick={close_preview}
+                            aria-label="Close template preview"
+                            className="absolute top-4 right-4 text-zinc-500 hover:text-zinc-100 transition-colors p-2 hover:bg-zinc-800 rounded-lg z-10"
                         >
                             <X size={20} />
                         </button>
@@ -443,7 +459,7 @@ function Template_Store() {
                                 Swarm Configuration (swarm.json)
                             </div>
                             
-                            <div className="bg-black/40 border border-zinc-800 rounded-xl overflow-hidden relative">
+                            <div className="bg-zinc-950/40 border border-zinc-800 rounded-xl overflow-hidden relative">
                                 {isPreviewLoading ? (
                                     <div className="py-20 flex flex-col items-center justify-center text-zinc-500">
                                         <div className="w-6 h-6 rounded-full border-2 border-green-500 border-t-transparent animate-spin mb-3"></div>

@@ -77,7 +77,7 @@ export const CognitionSidebar: React.FC<CognitionSidebarProps> = ({
     const is_okf_mode = view_mode === 'okf' || !!selected_node.concept_type;
 
     return (
-        <div className={`absolute bottom-6 left-6 ${is_memory_node && active_info_tab === 'memory' ? 'w-[400px]' : 'w-84'} bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 p-5 rounded-2xl animate-in fade-in slide-in-from-bottom-4 duration-300 transition-all z-50 shadow-2xl`}>
+        <div className={`absolute bottom-6 left-6 ${is_memory_node && active_info_tab === 'memory' ? 'w-[400px]' : 'w-84'} bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 p-5 rounded-2xl duration-300 transition-all z-50 `}>
             <div className="flex flex-col gap-4">
                 <div className="flex items-start justify-between">
                     <div className="flex flex-col gap-1 min-w-0">
@@ -95,9 +95,11 @@ export const CognitionSidebar: React.FC<CognitionSidebarProps> = ({
                             {selected_node.title || selected_node.name}
                         </h3>
                     </div>
-                    <button 
+                    <button
+                        type="button"
                         onClick={on_close}
-                        className="text-zinc-500 hover:text-white transition-colors cursor-pointer shrink-0"
+                        aria-label="Close cognition sidebar"
+                        className="text-zinc-500 hover:text-white transition-colors cursor-pointer shrink-0 rounded-lg p-1"
                     >
                         <RefreshCw size={14} />
                     </button>
@@ -176,7 +178,7 @@ export const CognitionSidebar: React.FC<CognitionSidebarProps> = ({
                                     {is_okf_mode ? 'Doc View' : 'Explore'}
                                 </span>
                             </button>
-                            <button className="flex items-center justify-center gap-2 px-3 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-black rounded-xl transition-all group cursor-pointer">
+                            <button className="flex items-center justify-center gap-2 px-3 py-2.5 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 rounded-xl transition-colors group cursor-pointer">
                                 <Target size={12} className="group-hover:scale-110 transition-transform" />
                                 <span className="text-[9px] font-bold uppercase tracking-widest">
                                     {is_okf_mode ? 'Inspect' : 'Analyze'}
@@ -236,9 +238,11 @@ export const CognitionSidebar: React.FC<CognitionSidebarProps> = ({
                                     }}
                                 />
                                 <button
+                                    type="button"
                                     onClick={handle_inject_memory}
                                     disabled={!new_memory_text || memory_loading || !has_write_permission}
-                                    className="px-3 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 disabled:hover:bg-cyan-500 disabled:cursor-not-allowed text-black rounded-xl transition-all flex items-center justify-center font-bold font-mono text-xs cursor-pointer"
+                                    aria-label="Inject cognition memory"
+                                    className="px-3 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 disabled:hover:bg-cyan-500 disabled:cursor-not-allowed text-zinc-950 rounded-xl transition-colors flex items-center justify-center font-bold font-mono text-xs cursor-pointer"
                                 >
                                     <Send size={12} />
                                 </button>

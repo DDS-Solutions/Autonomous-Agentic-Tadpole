@@ -48,10 +48,10 @@ export function Vault_Lock_Screen({
     }, [error]);
 
     return (
-        <div className="h-full flex flex-col items-center justify-center space-y-8 animate-in fade-in zoom-in-95 duration-500 min-h-[500px] relative">
+        <div className="h-full flex flex-col items-center justify-center space-y-8 min-h-[500px] relative">
             <div className="neural-grid" />
             <Tooltip content={i18n.t('model_manager.vault.tooltip')} position="top">
-                <div className="relative p-8 bg-zinc-900 border border-emerald-500/30 rounded-[2rem] shadow-2xl shadow-emerald-500/10 group-hover:shadow-emerald-500/20 transition-all cursor-help">
+                <div className="relative p-8 bg-zinc-900 border border-emerald-500/30 rounded-[2rem] shadow-emerald-500/10 group-hover:shadow-emerald-500/20 transition-all cursor-help">
                     <Lock className="w-12 h-12 text-emerald-500/80" />
                 </div>
             </Tooltip>

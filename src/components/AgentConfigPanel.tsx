@@ -26,7 +26,8 @@
  * - **Telemetry Link**: Search for `[AgentConfigPanel]` in UI traces or check `tadpole_os_service.get_agent_memory` calls.
  */
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { useModalEscape } from '../hooks/use_modal_escape';
 import { motion, AnimatePresence } from 'framer-motion';
 import { use_model_store } from '../stores/model_store';
 import type { Model_State } from '../stores/model_store';
@@ -83,6 +84,9 @@ interface AgentConfigPanelProps {
  * Manages tab state, detached window logic, and capability synchronization.
  */
 export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = false, isDetachedMode = false }: AgentConfigPanelProps) {
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(!isDetachedMode, onClose, dialog_ref);
+
     const {
         state,
         dispatch,
@@ -401,7 +405,7 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
 
                 <div className="flex items-center gap-3">
                     {ui.show_promote && (
-                        <div className="flex items-center gap-2 animate-in slide-in-from-right-4 duration-300">
+                        <div className="flex items-center gap-2">
                             <input
                                 placeholder={i18n.t('agent_config.placeholder_role_name')}
                                 aria-label={i18n.t('agent_config.placeholder_role_name')}
@@ -451,7 +455,13 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
     if (isDetached) {
         return (
             <AnimatePresence>
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none">
+                <div
+                    ref={dialog_ref}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={identity.name || i18n.t('agent_config.new_agent')}
+                    className="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none"
+                >
                     <Portal_Window
                         id={`agent-config-${agent?.id || 'new'}`}
                         title={identity.name || i18n.t('agent_config.new_agent')}
@@ -465,7 +475,7 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="relative w-full max-w-2xl aspect-video bg-zinc-950/80 backdrop-blur-2xl border border-zinc-900 rounded-[2.5rem] shadow-2xl flex flex-col items-center justify-center space-y-6 pointer-events-auto overflow-hidden"
+                        className="relative w-full max-w-2xl aspect-video bg-zinc-950/80 backdrop-blur-2xl border border-zinc-900 rounded-xl flex flex-col items-center justify-center space-y-6 pointer-events-auto overflow-hidden"
                     >
                         <div className="absolute inset-0 neural-grid opacity-[0.05] pointer-events-none" />
                         <div className="relative">
@@ -480,7 +490,7 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
                         </div>
                         <button
                             onClick={() => setIsDetached(false)}
-                            className="px-6 py-2 bg-zinc-100 text-black text-xs font-bold uppercase tracking-[0.2em] rounded-lg hover:bg-white transition-all shadow-lg active:scale-95 z-10"
+                            className="px-6 py-2 bg-zinc-100 text-zinc-950 text-xs font-bold uppercase tracking-[0.2em] rounded-lg hover:bg-white transition-all shadow-lg active:scale-95 z-10"
                         >
                             {i18n.t('layout.recall_sector')}
                         </button>
@@ -493,7 +503,7 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
     if (isDetachedMode) {
         return (
             <div className="w-full h-full p-4 overflow-hidden flex flex-col">
-                 <div className="flex-1 min-h-0 bg-zinc-950/20 rounded-3xl border border-zinc-900 overflow-hidden shadow-2xl backdrop-blur-3xl relative">
+                 <div className="flex-1 min-h-0 bg-zinc-950/20 rounded-xl border border-zinc-900 overflow-hidden backdrop-blur-3xl relative">
                     <div className="absolute inset-0 neural-grid opacity-[0.05] pointer-events-none" />
                     {panelContent}
                 </div>
@@ -503,13 +513,19 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
 
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-6 md:p-10 pointer-events-none">
+            <div
+                ref={dialog_ref}
+                role="dialog"
+                aria-modal="true"
+                aria-label={identity.name || i18n.t('agent_config.new_agent')}
+                className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-6 md:p-10 pointer-events-none"
+            >
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     onClick={onClose}
-                    className="absolute inset-0 bg-black/60 backdrop-blur-md pointer-events-auto"
+                    className="absolute inset-0 bg-zinc-950/60 backdrop-blur-md pointer-events-auto"
                 />
 
                 <motion.div
@@ -517,7 +533,7 @@ export default function AgentConfigPanel({ agent, onClose, onUpdate, isNew = fal
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95, y: 20 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                    className="relative w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] bg-zinc-950/90 backdrop-blur-2xl rounded-[2.5rem] border border-white/5 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden pointer-events-auto"
+                    className="relative w-full max-w-2xl max-h-[95vh] sm:max-h-[90vh] bg-zinc-950/90 backdrop-blur-2xl rounded-xl border border-white/5 shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden pointer-events-auto"
                 >
                     <div className="absolute inset-0 neural-grid opacity-[0.03] pointer-events-none" />
                     <div className="flex-1 flex flex-col min-h-0">

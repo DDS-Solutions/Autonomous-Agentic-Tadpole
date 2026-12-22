@@ -303,7 +303,7 @@ const Scheduled_Jobs: React.FC = () => {
                 />
             )}
 
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl">
+            <div className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
                 <table className="w-full text-left text-sm">
                     <thead className="bg-zinc-900 border-b border-zinc-800 text-zinc-400 font-mono text-xs uppercase">
                         <tr>

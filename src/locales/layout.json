@@ -63,7 +63,12 @@
     "nav_messages": "Messages",
     "nav_neural_vault": "Neural Vault",
     "nav_infrastructure": "Infrastructure",
-    "nav_intelligence": "Intelligence"
+    "nav_intelligence": "Intelligence",
+    "nav_governance": "Governance",
+    "governance_tooltip": "Sovereign State Manifest & Swarm Health",
+    "section_governance": "Governance",
+    "section_workspace": "Workspace",
+    "section_infrastructure": "Infrastructure"
   },
   "header": {
     "ops_center": "Operations Center",

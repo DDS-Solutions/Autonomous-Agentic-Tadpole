@@ -292,14 +292,14 @@ export default function Ops_Dashboard() {
                             <div className="flex items-center gap-2">
                                 <button 
                                     onClick={() => set_view_mode('grid')}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${view_mode === 'grid' ? 'bg-zinc-100 text-black' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'}`}
+                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${view_mode === 'grid' ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'}`}
                                 >
                                     <Grid size={12} />
                                     <span>Agent Grid</span>
                                 </button>
                                 <button 
                                     onClick={() => set_view_mode('graph')}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${view_mode === 'graph' ? 'bg-zinc-100 text-black' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'}`}
+                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all ${view_mode === 'graph' ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'}`}
                                 >
                                     <Map size={12} />
                                     <span>Neural Map</span>
@@ -322,7 +322,7 @@ export default function Ops_Dashboard() {
                                     </div>
                                     <button 
                                         onClick={toggle_agent_grid_detachment}
-                                        className="px-6 py-2.5 bg-zinc-100 text-black text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-white transition-all shadow-xl active:scale-95"
+                                        className="px-6 py-2.5 bg-zinc-100 text-zinc-950 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-white transition-all shadow-xl active:scale-95"
                                     >
                                         {i18n.t('layout.recall_sector') || 'Recall Agent Grid'}
                                     </button>

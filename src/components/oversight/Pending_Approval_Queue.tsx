@@ -129,7 +129,7 @@ export const Pending_Approval_Queue: React.FC<Pending_Approval_Queue_Props> = ({
                             key={entry.id}
                             onClick={() => set_focused_index(idx)}
                             data-focused={is_focused ? 'true' : 'false'}
-                            className={`p-4 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between animate-in fade-in slide-in-from-top-2 transition-colors ${
+                            className={`p-4 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between transition-colors ${
                                 is_parent_directive ? 'bg-cyan-950/15 border-l-4 border-l-cyan-500' : ''
                             } ${is_focused ? 'ring-1 ring-inset ring-emerald-500/50 bg-zinc-800/30' : ''}`}
                         >

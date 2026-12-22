@@ -67,8 +67,9 @@ UNLABELLED_INTERACTIVE_SVG_PATTERN = re.compile(
     re.DOTALL,
 )
 
-# DESIGN.md Shared UI Primitives: Avoid raw browser confirm()/alert() instead of Confirm_Dialog / Toast_Center
-RAW_DIALOG_PATTERN = re.compile(r'\bwindow\.(?:confirm|alert)\s*\(')
+# DESIGN.md Shared UI Primitives: Avoid raw browser confirm()/alert()/prompt() instead of Confirm_Dialog / Toast_Center
+RAW_DIALOG_PATTERN = re.compile(r'(?<!\.)\b(?:window\.)?(?:confirm|alert|prompt)\s*\(')
+MODAL_OVERLAY_PATTERN = re.compile(r'fixed\s+inset-0(?:\s+z-(?:\d+|\[\d+\]))?')
 
 
 def scan_ui_quality(strict: bool = False) -> Dict[str, Any]:
@@ -198,17 +199,53 @@ def scan_ui_quality(strict: bool = False) -> Dict[str, Any]:
                 "message": "DESIGN.md #6: Interactive <svg> is missing aria-label or title attribute"
             })
 
-        # 7. DESIGN.md Shared UI Primitives: Raw window.confirm / window.alert
-        for match in RAW_DIALOG_PATTERN.finditer(content):
-            line_no = content[:match.start()].count("\n") + 1
-            findings.append({
-                "rule": "RAW_BROWSER_DIALOG",
-                "file": rel_path,
-                "line": line_no,
-                "snippet": match.group(0),
-                "severity": "INFO",
-                "message": "DESIGN.md Primitives: Use shared Confirm_Dialog or Toast_Center from src/components/ui instead of window.confirm/alert"
-            })
+        # 7. DESIGN.md Shared UI Primitives: Raw confirm / alert / prompt (ignoring comments)
+        for idx, line in enumerate(content.splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith(("//", "*", "/*")):
+                continue
+            for match in RAW_DIALOG_PATTERN.finditer(line):
+                findings.append({
+                    "rule": "RAW_BROWSER_DIALOG",
+                    "file": rel_path,
+                    "line": idx,
+                    "snippet": match.group(0),
+                    "severity": "WARNING",
+                    "message": "DESIGN.md Primitives: Use shared Confirm_Dialog or Toast_Center from src/components/ui instead of browser confirm/alert/prompt"
+                })
+
+        # 8. Modal Accessibility: fixed inset-0 overlays must declare role="dialog" and aria-modal="true"
+        if MODAL_OVERLAY_PATTERN.search(content) and ('role="dialog"' not in content or 'aria-modal="true"' not in content):
+            # Ignore non-modal full-screen detached backdrops without interactive modal cards
+            if "Modal" in filepath.name or "Panel" in filepath.name or "Dialog" in filepath.name or "Template_Store" in filepath.name:
+                findings.append({
+                    "rule": "MODAL_MISSING_DIALOG_ROLE",
+                    "file": rel_path,
+                    "line": 1,
+                    "snippet": "fixed inset-0 overlay without role=\"dialog\" / aria-modal=\"true\"",
+                    "severity": "WARNING",
+                    "message": "DESIGN.md A11y: Modal overlays must declare role=\"dialog\" and aria-modal=\"true\" so Dashboard_Layout suppresses global hotkeys"
+                })
+
+    # Also scan non-test .ts hooks/services for blocking browser dialogs
+    for filepath in sorted(SRC_DIR.rglob("*.ts")):
+        if ".test." in filepath.name or ".spec." in filepath.name or filepath.name.endswith(".d.ts"):
+            continue
+        content = filepath.read_text(encoding="utf-8", errors="ignore")
+        rel_path = str(filepath.relative_to(REPO_ROOT)).replace("\\", "/")
+        for idx, line in enumerate(content.splitlines(), 1):
+            stripped = line.strip()
+            if stripped.startswith(("//", "*", "/*")):
+                continue
+            for match in RAW_DIALOG_PATTERN.finditer(line):
+                findings.append({
+                    "rule": "RAW_BROWSER_DIALOG",
+                    "file": rel_path,
+                    "line": idx,
+                    "snippet": match.group(0),
+                    "severity": "WARNING",
+                    "message": "DESIGN.md Primitives: Use shared Confirm_Dialog or Toast_Center from src/components/ui instead of browser confirm/alert/prompt"
+                })
 
     warning_count = sum(1 for f in findings if f["severity"] == "WARNING")
     error_count = sum(1 for f in findings if f["severity"] == "ERROR")

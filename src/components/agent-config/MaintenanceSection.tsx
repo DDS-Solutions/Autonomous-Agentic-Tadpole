@@ -160,7 +160,7 @@ export function MaintenanceSection({ agentId, themeColor }: MaintenanceSectionPr
     return (
         <div className="p-6 space-y-6">
             {/* Header / Summary Card */}
-            <div className="relative p-6 bg-zinc-900/30 border border-zinc-800/80 rounded-3xl overflow-hidden flex flex-col md:flex-row items-center gap-6">
+            <div className="relative p-6 bg-zinc-900/30 border border-zinc-800/80 rounded-xl overflow-hidden flex flex-col md:flex-row items-center gap-6">
                 <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/40 via-transparent to-transparent pointer-events-none" />
                 
                 {/* Radial Health Gauge */}

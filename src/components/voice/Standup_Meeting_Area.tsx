@@ -93,7 +93,7 @@ export function Standup_Meeting_Area({
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent" />
 
             <div className="z-10 text-center space-y-5 flex flex-col items-center w-full">
-                <div className="w-32 h-32 rounded-full bg-[color:var(--color-surface)] border-4 border-[color:var(--color-border)] flex items-center justify-center shadow-2xl relative">
+                <div className="w-32 h-32 rounded-full bg-[color:var(--color-surface)] border-4 border-[color:var(--color-border)] flex items-center justify-center relative">
                     {is_live && !is_muted ? <div className="absolute inset-0 rounded-full animate-ping bg-green-500/10" /> : null}
                     <Users size={48} className="text-zinc-600" />
                 </div>

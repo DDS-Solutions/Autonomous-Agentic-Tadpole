@@ -28,7 +28,7 @@ export const AnomalyPanel: React.FC<AnomalyPanelProps> = ({
     on_anomaly_click
 }) => {
     return (
-        <div className="absolute top-36 right-6 w-80 bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 p-4 rounded-2xl flex flex-col gap-3 max-h-[300px] overflow-y-auto custom-scrollbar z-40 shadow-2xl">
+        <div className="absolute top-36 right-6 w-80 bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 p-4 rounded-2xl flex flex-col gap-3 max-h-[300px] overflow-y-auto custom-scrollbar z-40">
             <div className="flex items-center gap-2 border-b border-zinc-850 pb-2">
                 <AlertTriangle size={12} className="text-amber-500" />
                 <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">

@@ -82,7 +82,7 @@ export function Model_Inventory_Table({
                 </div>
             </div>
 
-            <div className="bg-zinc-900/40 backdrop-blur-xl border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl relative">
+            <div className="bg-zinc-900/40 backdrop-blur-xl border border-zinc-800 rounded-xl overflow-hidden relative">
                 <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-zinc-950/80 backdrop-blur text-zinc-500 text-[9px] uppercase tracking-[0.2em] border-b border-zinc-800">
                         <tr>

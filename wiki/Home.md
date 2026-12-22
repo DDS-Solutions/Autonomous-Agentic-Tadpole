@@ -23,16 +23,16 @@ A-A Tadpole is a **local-first operating system for autonomous AI agent swarms**
 
 | Page | Description |
 |------|-------------|
-| **[Home](Home)** | Overview and navigation |
-| **[Getting Started](Getting-Started)** | Installation, prerequisites, first run |
-| **[Architecture](Architecture)** | System design, layers, data flow, module map |
-| **[API Reference](API-Reference)** | All REST and WebSocket endpoints |
-| **[Configuration](Configuration)** | Environment variables, feature flags |
-| **[Security Model](Security-Model)** | Auth, sandboxing, token rotation, audit trail |
-| **[Operations Manual](Operations-Manual)** | Production runbooks, backup, monitoring |
-| **[Development Guide](Development-Guide)** | Local dev setup, contributing, code style |
-| **[Testing Guide](Testing-Guide)** | Test suites, coverage, CI pipeline |
-| **[Troubleshooting](Troubleshooting)** | Common issues, debug techniques |
+| **[Home](Home.md)** | Overview and navigation |
+| **[Getting Started](Getting-Started.md)** | Installation, prerequisites, first run |
+| **[Architecture](Architecture.md)** | System design, layers, data flow, module map |
+| **[API Reference](API-Reference.md)** | All REST and WebSocket endpoints |
+| **[Configuration](Configuration.md)** | Environment variables, feature flags |
+| **[Security Model](Security-Model.md)** | Auth, sandboxing, token rotation, audit trail |
+| **[Operations Manual](Operations-Manual.md)** | Production runbooks, backup, monitoring |
+| **[Development Guide](Development-Guide.md)** | Local dev setup, contributing, code style |
+| **[Testing Guide](Testing-Guide.md)** | Test suites, coverage, CI pipeline |
+| **[Troubleshooting](Troubleshooting.md)** | Common issues, debug techniques |
 
 ---
 

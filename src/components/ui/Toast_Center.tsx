@@ -47,7 +47,7 @@ const Toast_Item: React.FC<{ notification: Notification }> = ({ notification }) 
             exit={{ opacity: 0, x: 20, scale: 0.95, transition: { duration: 0.4, ease: "easeOut" } }}
             className={cn(
                 "relative group flex items-start gap-3 p-4 mb-3 min-w-[320px] max-w-md",
-                "bg-black/60 backdrop-blur-xl border rounded-xl shadow-2xl overflow-hidden",
+                "bg-zinc-950/60 backdrop-blur-xl border rounded-xl overflow-hidden",
                 notification.severity === 'error' ? "border-rose-500/50 shadow-rose-900/20" : "border-white/10 shadow-black/40"
             )}
         >

@@ -85,7 +85,7 @@ export function Model_Row({
                 <tr className="bg-green-500/[0.03]">
                     <td className="px-8 py-4">
                         <input
-                            className="bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-green-500 font-mono"
+                            className="bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-emerald-500 font-mono"
                             value={edit_state.name}
                             onChange={e => set_edit_state({ ...edit_state, name: e.target.value })}
                         />
@@ -110,7 +110,7 @@ export function Model_Row({
                         </select>
                         {edit_state.is_custom_modality && (
                             <input
-                                className="mt-2 bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-green-500 font-mono"
+                                className="mt-2 bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-emerald-500 font-mono"
                                 placeholder={i18n.t('provider.label_modality_other')}
                                 value={edit_state.custom_modality}
                                 onChange={e => set_edit_state({ ...edit_state, custom_modality: e.target.value as Model_Entry['modality'] })}
@@ -165,7 +165,7 @@ export function Model_Row({
                                         <input
                                             type="number"
                                             min="0"
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.rpm}
                                             onChange={e => set_edit_state({ ...edit_state, limits: { ...edit_state.limits, rpm: parseInt(e.target.value) || 0 } })}
                                         />
@@ -177,7 +177,7 @@ export function Model_Row({
                                         <input
                                             type="number"
                                             min="0"
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.tpm}
                                             onChange={e => set_edit_state({ ...edit_state, limits: { ...edit_state.limits, tpm: parseInt(e.target.value) || 0 } })}
                                         />
@@ -189,7 +189,7 @@ export function Model_Row({
                                         <input
                                             type="number"
                                             min="0"
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.rpd}
                                             onChange={e => set_edit_state({ ...edit_state, limits: { ...edit_state.limits, rpd: parseInt(e.target.value) || 0 } })}
                                         />
@@ -201,7 +201,7 @@ export function Model_Row({
                                         <input
                                             type="number"
                                             min="0"
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.tpd}
                                             onChange={e => set_edit_state({ ...edit_state, limits: { ...edit_state.limits, tpd: parseInt(e.target.value) || 0 } })}
                                         />
@@ -216,7 +216,7 @@ export function Model_Row({
                                             type="number"
                                             min="0"
                                             step="1000"
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.context_window}
                                             onChange={e => set_edit_state({ ...edit_state, limits: { ...edit_state.limits, context_window: parseInt(e.target.value) || 0 } })}
                                         />
@@ -230,7 +230,7 @@ export function Model_Row({
                                             min="0"
                                             step="any"
                                             placeholder={i18n.t('model_manager.row.default_cost') || "Standard"}
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.input_cost_per_m ?? ''}
                                             onChange={e => {
                                                 const val = e.target.value === '' ? undefined : parseFloat(e.target.value);
@@ -247,7 +247,7 @@ export function Model_Row({
                                             min="0"
                                             step="any"
                                             placeholder={i18n.t('model_manager.row.default_cost') || "Standard"}
-                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-green-500/50"
+                                            className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500/50"
                                             value={edit_state.limits.output_cost_per_m ?? ''}
                                             onChange={e => {
                                                 const val = e.target.value === '' ? undefined : parseFloat(e.target.value);
@@ -315,7 +315,7 @@ export function Model_Row({
             </tr>
             {show_limits && (
                 <tr id={`limits-${model.id}`} className="bg-[color:color-mix(in_srgb,var(--color-background)_80%,transparent)] border-b border-[color:var(--color-surface)]/40">
-                    <td colSpan={4} className="px-12 py-5 animate-in slide-in-from-top-1 duration-200">
+                    <td colSpan={4} className="px-12 py-5">
                         <div className="space-y-4">
                             <div className="grid grid-cols-4 gap-6">
                                 <Tooltip content={i18n.t('model_manager.row.tooltip_rpm')} position="top" class_name="w-full">

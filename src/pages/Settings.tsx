@@ -11,13 +11,24 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Save, Server, Monitor, Cpu, Shield, Store, ExternalLink, Zap } from 'lucide-react';
+import { Save, Cpu, Store, ExternalLink, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { use_model_store } from '../stores/model_store';
-import { get_settings, save_settings, type Tadpole_OS_Settings } from '../stores/settings_store';
+import { get_settings, save_settings } from '../stores/settings_store';
 import { system_api_service } from '../services/system_api_service';
 import { Tooltip } from '../components/ui';
 import { i18n } from '../i18n';
+import {
+    Settings_Section_Shell,
+    Settings_Toggle_Pill
+} from '../components/settings/Settings_Primitives';
+import {
+    Connection_Section,
+    Appearance_Section,
+    Governance_Section,
+    Swarm_Architecture_Section
+} from '../components/settings/Settings_Sections';
+
 
 const SETTINGS_JSON_LD = JSON.stringify({
     '@context': 'https://schema.org',
@@ -29,426 +40,6 @@ const SETTINGS_JSON_LD = JSON.stringify({
     applicationCategory: 'Configuration Tool',
     operatingSystem: 'Tadpole OS'
 });
-
-/**
- * Safely parses numeric input strings from `<input type="number" | "range">`,
- * falling back to `fallback` when the input is cleared or non-finite (`NaN`).
- */
-function parse_numeric_setting(raw_value: string, fallback: number, is_float = false): number {
-    if (typeof raw_value !== 'string' || raw_value.trim() === '') {
-        return fallback;
-    }
-    const parsed = is_float ? Number.parseFloat(raw_value) : Number.parseInt(raw_value, 10);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-interface Settings_Section_Shell_Props {
-    title: React.ReactNode;
-    icon: React.ReactNode;
-    className?: string;
-    children: React.ReactNode;
-}
-
-/**
- * Standard Two-Column Settings Section Card with watermark icon.
- */
-function Settings_Section_Shell({
-    title,
-    icon,
-    className = 'space-y-4',
-    children
-}: Settings_Section_Shell_Props): React.ReactElement {
-    return (
-        <div className={className}>
-            <h2 className="text-sm font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2">
-                {title}
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-zinc-900 py-8 pl-8 pr-32 rounded-xl border border-zinc-800 shadow-sm relative overflow-hidden group">
-                <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
-                    {icon}
-                </div>
-                {children}
-            </div>
-        </div>
-    );
-}
-
-interface Settings_Range_Slider_Props {
-    id: string;
-    label: string;
-    tooltip: string;
-    min: number;
-    max: number;
-    value: number;
-    accent_class: string;
-    on_change: (val: number) => void;
-}
-
-/**
- * Reusable numeric range slider with Tooltip label and live badge.
- */
-function Settings_Range_Slider({
-    id,
-    label,
-    tooltip,
-    min,
-    max,
-    value,
-    accent_class,
-    on_change
-}: Settings_Range_Slider_Props): React.ReactElement {
-    return (
-        <div className="space-y-2">
-            <div className="flex justify-between items-center">
-                <Tooltip content={tooltip} position="top">
-                    <label htmlFor={id} className="text-sm font-bold text-zinc-300 cursor-help w-max">
-                        {label}
-                    </label>
-                </Tooltip>
-                <span className="text-xs font-mono text-zinc-400 bg-zinc-800/50 px-2 py-1 rounded">{value}</span>
-            </div>
-            <input
-                id={id}
-                type="range"
-                name={id}
-                min={min}
-                max={max}
-                value={value}
-                onChange={(e) => on_change(parse_numeric_setting(e.target.value, value, false))}
-                className={`w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer ${accent_class}`}
-            />
-        </div>
-    );
-}
-
-interface Settings_Toggle_Pill_Props {
-    label: string;
-    subtitle: string;
-    tooltip: string;
-    enabled: boolean;
-    active_bg_class: string;
-    on_toggle: () => void;
-}
-
-/**
- * Reusable pill toggle switch used in Neural Handoff & Sentinel controls.
- */
-function Settings_Toggle_Pill({
-    label,
-    subtitle,
-    tooltip,
-    enabled,
-    active_bg_class,
-    on_toggle
-}: Settings_Toggle_Pill_Props): React.ReactElement {
-    return (
-        <div className="flex items-center justify-between p-4 bg-zinc-800/30 rounded-2xl border border-zinc-700/50 flex-1 group/toggle">
-            <div className="flex flex-col">
-                <Tooltip content={tooltip} position="top">
-                    <span className="text-sm font-bold text-zinc-200 cursor-help">{label}</span>
-                </Tooltip>
-                <span className="text-[10px] text-zinc-500 uppercase tracking-tighter">{subtitle}</span>
-            </div>
-            <button
-                type="button"
-                onClick={on_toggle}
-                className={`w-12 h-6 rounded-full transition-colors relative ${enabled ? active_bg_class : 'bg-zinc-700'}`}
-            >
-                <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${enabled ? 'left-7' : 'left-1'}`} />
-            </button>
-        </div>
-    );
-}
-
-interface Section_Props {
-    settings_state: Tadpole_OS_Settings;
-    on_change: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
-}
-
-function Connection_Section({
-    settings_state,
-    on_change,
-    validation_error
-}: Section_Props & { validation_error: string | null }): React.ReactElement {
-    return (
-        <Settings_Section_Shell title={i18n.t('settings.header_connection')} icon={<Server size={80} />}>
-            <div className="space-y-3 z-10 relative">
-                <Tooltip content={i18n.t('settings.tooltip_api_url')} position="top">
-                    <label htmlFor="tadpole_os_url" className="text-sm font-bold text-zinc-300 block cursor-help w-max">
-                        {i18n.t('settings.label_api_url')}
-                    </label>
-                </Tooltip>
-                <input
-                    id="tadpole_os_url"
-                    type="text"
-                    name="tadpole_os_url"
-                    value={settings_state.tadpole_os_url}
-                    onChange={on_change}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500/20 transition-all font-mono shadow-inner"
-                    placeholder={i18n.t('settings.placeholder_api_url')}
-                />
-                <p className="text-xs text-zinc-500 leading-relaxed">{i18n.t('settings.desc_api_url')}</p>
-                {validation_error && (
-                    <p className="text-xs text-red-400 font-medium mt-1">{validation_error}</p>
-                )}
-            </div>
-            <div className="space-y-3 z-10 relative">
-                <Tooltip content={i18n.t('settings.tooltip_api_token')} position="top">
-                    <label htmlFor="tadpole_os_api_key" className="text-sm font-bold text-zinc-300 block cursor-help w-max">
-                        {i18n.t('settings.label_api_token')}
-                    </label>
-                </Tooltip>
-                <input
-                    id="tadpole_os_api_key"
-                    type="password"
-                    name="tadpole_os_api_key"
-                    value={settings_state.tadpole_os_api_key}
-                    onChange={on_change}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500/20 transition-all font-mono shadow-inner"
-                    placeholder={i18n.t('settings.placeholder_api_token')}
-                />
-                <p className="text-xs text-zinc-500 leading-relaxed">{i18n.t('settings.desc_api_token')}</p>
-            </div>
-        </Settings_Section_Shell>
-    );
-}
-
-function Appearance_Section({ settings_state, on_change }: Section_Props): React.ReactElement {
-    return (
-        <Settings_Section_Shell title={i18n.t('settings.header_appearance')} icon={<Monitor size={80} />}>
-            <div className="space-y-3 z-10 relative">
-                <Tooltip content={i18n.t('settings.tooltip_theme')} position="top">
-                    <label htmlFor="theme" className="text-sm font-bold text-zinc-300 block cursor-help w-max">
-                        {i18n.t('settings.label_theme')}
-                    </label>
-                </Tooltip>
-                <select
-                    id="theme"
-                    name="theme"
-                    value={settings_state.theme}
-                    onChange={on_change}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-sm"
-                >
-                    <option value="zinc">{i18n.t('settings.theme_zinc')}</option>
-                    <option value="slate">{i18n.t('settings.theme_slate')}</option>
-                    <option value="neutral">{i18n.t('settings.theme_neutral')}</option>
-                </select>
-            </div>
-            <div className="space-y-3 z-10 relative">
-                <Tooltip content={i18n.t('settings.tooltip_density')} position="top">
-                    <label htmlFor="density" className="text-sm font-bold text-zinc-300 block cursor-help w-max">
-                        {i18n.t('settings.label_density')}
-                    </label>
-                </Tooltip>
-                <select
-                    id="density"
-                    name="density"
-                    value={settings_state.density}
-                    onChange={on_change}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-sm"
-                >
-                    <option value="compact">{i18n.t('settings.density_compact')}</option>
-                    <option value="comfortable">{i18n.t('settings.density_comfortable')}</option>
-                </select>
-            </div>
-            <div className="space-y-3 z-10 relative">
-                <Tooltip content={i18n.t('settings.tooltip_backdrop_theme')} position="top">
-                    <label htmlFor="backdrop_theme" className="text-sm font-bold text-zinc-300 block cursor-help w-max">
-                        {i18n.t('settings.label_backdrop_theme')}
-                    </label>
-                </Tooltip>
-                <select
-                    id="backdrop_theme"
-                    name="backdrop_theme"
-                    value={settings_state.backdrop_theme}
-                    onChange={on_change}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer shadow-sm"
-                >
-                    <option value="cyan">{i18n.t('settings.theme_cyan')}</option>
-                    <option value="emerald">{i18n.t('settings.theme_emerald')}</option>
-                    <option value="nebula">{i18n.t('settings.theme_nebula')}</option>
-                    <option value="slate">{i18n.t('settings.theme_slate')}</option>
-                    <option value="amber">{i18n.t('settings.theme_amber')}</option>
-                </select>
-            </div>
-        </Settings_Section_Shell>
-    );
-}
-
-function Governance_Section({ settings_state, on_change }: Section_Props): React.ReactElement {
-    return (
-        <Settings_Section_Shell title={i18n.t('settings.header_governance')} icon={<Shield size={80} />}>
-            <div className="space-y-3 z-10 relative">
-                <div className="flex items-center justify-between">
-                    <Tooltip content={i18n.t('settings.tooltip_auto_approve')} position="top">
-                        <label htmlFor="auto_approve_safe_skills" className="text-sm font-bold text-zinc-300 cursor-help w-max">
-                            {i18n.t('settings.label_auto_approve')}
-                        </label>
-                    </Tooltip>
-                    <input
-                        id="auto_approve_safe_skills"
-                        type="checkbox"
-                        name="auto_approve_safe_skills"
-                        checked={settings_state.auto_approve_safe_skills}
-                        onChange={on_change}
-                        className="w-5 h-5 rounded border-zinc-700 bg-zinc-950 text-green-500 focus:ring-green-500/20 cursor-pointer"
-                    />
-                </div>
-                <p className="text-xs text-zinc-500 leading-relaxed">
-                    {i18n.t('settings.desc_auto_approve', { skills: 'weather, reasoning' })}
-                </p>
-            </div>
-
-            {/* Privacy Shield Logic: Enables "Air-Gap Simulation" by stripping bulky system prompts and enforcing strict data-residency policies within the agent execution loop. */}
-            <div className="space-y-3 z-10 relative p-4 bg-zinc-950/50 rounded-lg border border-zinc-800 group/shield">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                        <div className={`p-1.5 rounded ${settings_state.privacy_mode ? 'bg-green-500/20 text-green-400' : 'bg-zinc-800 text-zinc-500'}`}>
-                            <Shield size={14} className={settings_state.privacy_mode ? 'animate-pulse' : ''} />
-                        </div>
-                        <Tooltip content={i18n.t('settings.tooltip_privacy_mode')} position="top">
-                            <label htmlFor="privacy_mode" className="text-sm font-bold text-zinc-300 cursor-help w-max">
-                                {i18n.t('settings.label_privacy_mode')}
-                            </label>
-                        </Tooltip>
-                        {settings_state.privacy_mode && (
-                            <span className="text-[10px] font-bold bg-green-500/10 text-green-500 border border-green-500/20 px-1.5 py-0.5 rounded uppercase tracking-tighter">
-                                {i18n.t('settings.badge_air_gap')}
-                            </span>
-                        )}
-                    </div>
-                    <input
-                        id="privacy_mode"
-                        type="checkbox"
-                        name="privacy_mode"
-                        checked={settings_state.privacy_mode}
-                        onChange={on_change}
-                        className="w-5 h-5 rounded border-zinc-700 bg-zinc-950 text-green-500 focus:ring-green-500/20 cursor-pointer"
-                    />
-                </div>
-                <p className="text-[11px] text-zinc-500 leading-relaxed italic">
-                    {settings_state.privacy_mode
-                        ? i18n.t('settings.desc_privacy_mode_on')
-                        : i18n.t('settings.desc_privacy_mode_off')}
-                </p>
-                {settings_state.privacy_mode && (
-                    <div className="mt-2 text-[10px] flex items-center gap-1.5 text-emerald-500/80 font-bold uppercase tracking-widest">
-                        <div className="w-1 h-1 rounded-full bg-emerald-500 animate-ping" />
-                        {i18n.t('settings.status_active_verification')}
-                    </div>
-                )}
-            </div>
-        </Settings_Section_Shell>
-    );
-}
-
-function Swarm_Architecture_Section({
-    settings_state,
-    on_numeric_change
-}: {
-    settings_state: Tadpole_OS_Settings;
-    on_numeric_change: (name: string, value: number) => void;
-}): React.ReactElement {
-    return (
-        <Settings_Section_Shell
-            title={i18n.t('settings.header_architecture')}
-            icon={<Cpu size={80} />}
-            className="space-y-4 pb-12"
-        >
-            <div className="space-y-4 z-10 relative">
-                <Settings_Range_Slider
-                    id="max_agents"
-                    label={i18n.t('settings.label_max_agents')}
-                    tooltip={i18n.t('settings.tooltip_max_agents')}
-                    min={1}
-                    max={200}
-                    value={settings_state.max_agents}
-                    accent_class="accent-green-500"
-                    on_change={(val) => on_numeric_change('max_agents', val)}
-                />
-                <Settings_Range_Slider
-                    id="max_clusters"
-                    label={i18n.t('settings.label_max_clusters')}
-                    tooltip={i18n.t('settings.tooltip_max_clusters')}
-                    min={1}
-                    max={50}
-                    value={settings_state.max_clusters}
-                    accent_class="accent-cyan-500"
-                    on_change={(val) => on_numeric_change('max_clusters', val)}
-                />
-                <Settings_Range_Slider
-                    id="max_swarm_depth"
-                    label={i18n.t('settings.label_max_depth')}
-                    tooltip={i18n.t('settings.tooltip_max_depth')}
-                    min={1}
-                    max={10}
-                    value={settings_state.max_swarm_depth}
-                    accent_class="accent-amber-500"
-                    on_change={(val) => on_numeric_change('max_swarm_depth', val)}
-                />
-            </div>
-
-            <div className="space-y-4 z-10 relative">
-                <div className="space-y-2">
-                    <Tooltip content={i18n.t('settings.tooltip_max_tokens')} position="top">
-                        <label htmlFor="max_task_length" className="text-sm font-bold text-zinc-300 cursor-help w-max">
-                            {i18n.t('settings.label_max_tokens')}
-                        </label>
-                    </Tooltip>
-                    <input
-                        id="max_task_length"
-                        type="number"
-                        name="max_task_length"
-                        value={settings_state.max_task_length}
-                        onChange={(e) =>
-                            on_numeric_change(
-                                'max_task_length',
-                                parse_numeric_setting(e.target.value, settings_state.max_task_length, false)
-                            )
-                        }
-                        className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-sm text-zinc-100 focus:outline-none focus:border-green-500 font-mono"
-                    />
-                </div>
-
-                <div className="space-y-2">
-                    <Tooltip content={i18n.t('settings.tooltip_mission_budget')} position="top">
-                        <label htmlFor="default_budget_usd" className="text-sm font-bold text-zinc-300 cursor-help w-max">
-                            {i18n.t('settings.label_mission_budget', { symbol: i18n.t('agent_config.fiscal_symbol') })}
-                        </label>
-                    </Tooltip>
-                    <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-xs">
-                            {i18n.t('agent_config.fiscal_symbol')}
-                        </span>
-                        <input
-                            id="default_budget_usd"
-                            type="number"
-                            name="default_budget_usd"
-                            step="0.1"
-                            value={settings_state.default_budget_usd}
-                            onChange={(e) =>
-                                on_numeric_change(
-                                    'default_budget_usd',
-                                    parse_numeric_setting(e.target.value, settings_state.default_budget_usd, true)
-                                )
-                            }
-                            className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 pl-6 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 font-mono"
-                        />
-                    </div>
-                </div>
-
-                <div className="p-3 bg-zinc-800/50 rounded-lg border border-zinc-700/50 mt-2">
-                    <p className="text-[10px] text-zinc-500 leading-tight uppercase tracking-wider font-bold">
-                        {i18n.t('settings.alert_architecture')}
-                    </p>
-                    <p className="text-[10px] text-zinc-400 mt-1 leading-relaxed">
-                        {i18n.t('settings.desc_architecture_alert')}
-                    </p>
-                </div>
-            </div>
-        </Settings_Section_Shell>
-    );
-}
 
 /**
  * Settings Page
@@ -602,7 +193,7 @@ export default function Settings(): React.ReactElement {
                         name="default_model"
                         value={settings_state.default_model}
                         onChange={handle_change}
-                        className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-green-500 transition-colors cursor-pointer font-mono shadow-sm"
+                        className="w-full bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer font-mono shadow-sm"
                     >
                         {models.map(model => (
                             <option key={model.id} value={model.name}>{model.name}</option>
@@ -653,7 +244,7 @@ export default function Settings(): React.ReactElement {
                 <h2 className="text-sm font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2">
                     {i18n.t('settings.header_model_store', { defaultValue: 'Model Marketplace' })}
                 </h2>
-                <div className="bg-zinc-900/50 border border-zinc-800 rounded-3xl p-6 relative overflow-hidden group">
+                <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 relative overflow-hidden group">
                     <div className="absolute top-0 right-0 p-8 opacity-[0.03] group-hover:opacity-[0.1] transition-opacity">
                         <Store size={120} />
                     </div>
@@ -663,7 +254,7 @@ export default function Settings(): React.ReactElement {
                                 <h3 className="text-xl font-black text-zinc-100 uppercase tracking-tight">
                                     {i18n.t('settings.title_intelligence_store')}
                                 </h3>
-                                <span className="bg-green-500 text-[9px] font-black text-white px-2 py-0.5 rounded-full uppercase tracking-widest animate-pulse">
+                                <span className="bg-emerald-500 text-[10px] font-black text-zinc-950 px-2 py-0.5 rounded-full uppercase tracking-widest animate-pulse">
                                     {i18n.t('settings.badge_alpha')}
                                 </span>
                             </div>
@@ -673,7 +264,7 @@ export default function Settings(): React.ReactElement {
                             <div className="flex items-center gap-4 mt-6">
                                 <button
                                     onClick={() => navigate('/infra/model-store')}
-                                    className="flex items-center gap-2 px-6 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-2xl text-[10px] font-bold uppercase tracking-widest transition-all shadow-lg shadow-green-500/20 active:scale-95"
+                                    className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest transition-colors active:scale-95"
                                 >
                                     <Store size={14} /> {i18n.t('settings.btn_browse_models', { defaultValue: 'Browse Intelligence' })}
                                 </button>
@@ -693,7 +284,7 @@ export default function Settings(): React.ReactElement {
                     <Zap size={14} className="text-amber-500" />
                     {i18n.t('settings.header_neural_handoff')}
                 </h2>
-                <div className="bg-zinc-900/50 border border-zinc-800 rounded-3xl p-6 space-y-6 relative overflow-hidden group">
+                <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-6 space-y-6 relative overflow-hidden group">
                     <div className="absolute top-0 right-0 p-8 opacity-[0.03] group-hover:opacity-[0.1] transition-opacity">
                         <Zap size={120} />
                     </div>

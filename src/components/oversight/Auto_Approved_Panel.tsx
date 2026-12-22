@@ -56,7 +56,7 @@ export const Auto_Approved_Panel: React.FC<AutoApprovedPanelProps> = ({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500 bg-black/40 px-3 py-1.5 rounded-lg border border-zinc-800">
+                <div className="flex items-center gap-2 text-[10px] font-mono text-zinc-500 bg-zinc-950/40 px-3 py-1.5 rounded-lg border border-zinc-800">
                     <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
                     <span>POLICY: SAFE_SKILLS_PASS_THROUGH</span>
                 </div>
@@ -100,7 +100,7 @@ export const Auto_Approved_Panel: React.FC<AutoApprovedPanelProps> = ({
 
                                     <div className="flex items-center gap-3 shrink-0 text-right font-mono text-[10px] text-zinc-500">
                                         {duration_ms !== undefined && (
-                                            <span className="text-zinc-400 bg-black/40 px-2 py-0.5 rounded border border-zinc-800">
+                                            <span className="text-zinc-400 bg-zinc-950/40 px-2 py-0.5 rounded border border-zinc-800">
                                                 {duration_ms}ms
                                             </span>
                                         )}

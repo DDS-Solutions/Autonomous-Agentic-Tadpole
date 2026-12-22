@@ -127,7 +127,7 @@ const Params_Cell: React.FC<ParamsCellProps> = ({ params }) => {
                 className={clsx(
                     "max-w-[140px] truncate text-[10px] font-mono px-2 py-1 rounded border transition-all cursor-pointer select-none text-left flex items-center justify-between gap-1",
                     is_open 
-                        ? "bg-green-500/20 text-green-300 border-green-500/50 ring-1 ring-green-500/30" 
+                        ? "bg-green-500/20 text-green-300 border-green-500/50 ring-1 ring-emerald-500/30" 
                         : "bg-zinc-950/30 hover:bg-zinc-950/50 text-zinc-400 border-zinc-800/50 hover:text-zinc-200"
                 )}
                 title={i18n.t('oversight.click_to_pin_params') || "Click to pin parameters box"}
@@ -155,8 +155,8 @@ const Params_Cell: React.FC<ParamsCellProps> = ({ params }) => {
                                 zIndex: Z_INDEX_MAP.dialog + 50,
                             }}
                             className={clsx(
-                                "w-96 max-w-md bg-zinc-950/95 border rounded-xl shadow-2xl p-3 backdrop-blur-xl flex flex-col text-left normal-case tracking-normal pointer-events-auto",
-                                is_open ? "border-green-500/60 ring-2 ring-green-500/30 shadow-green-950/50" : "border-zinc-700/60"
+                                "w-96 max-w-md bg-zinc-950/95 border rounded-xl p-3 backdrop-blur-xl flex flex-col text-left normal-case tracking-normal pointer-events-auto",
+                                is_open ? "border-green-500/60 ring-2 ring-emerald-500/30 shadow-green-950/50" : "border-zinc-700/60"
                             )}
                             onMouseEnter={() => set_is_hovered(true)}
                             onMouseLeave={() => set_is_hovered(false)}
@@ -286,7 +286,7 @@ export const Action_Ledger: React.FC<ActionLedgerProps> = ({
                     </div>
 
                     {/* Segmented Toggle Control (HITL Approvals vs Auto-Approved) */}
-                    <div className="flex items-center bg-black/50 border border-zinc-800 rounded-lg p-0.5 font-mono text-[10px] select-none">
+                    <div className="flex items-center bg-zinc-950/50 border border-zinc-800 rounded-lg p-0.5 font-mono text-[10px] select-none">
                         <button
                             type="button"
                             onClick={() => set_view_mode('hitl')}
@@ -326,7 +326,7 @@ export const Action_Ledger: React.FC<ActionLedgerProps> = ({
                         <select
                             value={selected_cluster_id}
                             onChange={(e) => set_selected_cluster_id(e.target.value)}
-                            className="bg-black/50 border border-zinc-700/80 rounded-full pl-9 pr-8 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-green-500 appearance-none cursor-pointer font-mono"
+                            className="bg-zinc-950/50 border border-zinc-700/80 rounded-full pl-9 pr-8 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500 appearance-none cursor-pointer font-mono"
                         >
                             <option value="all">{i18n.t('oversight.all_missions') || "All Mission Clusters"}</option>
                             {(clusters || []).map(c => (
@@ -343,7 +343,7 @@ export const Action_Ledger: React.FC<ActionLedgerProps> = ({
                             placeholder={i18n.t('oversight.filter_actions_placeholder') || "Filter actions..."}
                             value={filter}
                             onChange={(e) => set_filter(e.target.value)}
-                            className="bg-black/50 border border-zinc-700/80 rounded-full pl-9 pr-4 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-green-500 w-48 font-mono"
+                            className="bg-zinc-950/50 border border-zinc-700/80 rounded-full pl-9 pr-4 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500 w-48 font-mono"
                         />
                     </div>
                 </div>

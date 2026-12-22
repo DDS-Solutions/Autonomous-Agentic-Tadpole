@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Assignment_Modal]` or `assign_skill` in service logs.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
+import { useModalEscape } from '../../hooks/use_modal_escape';
 import { Users, Check } from 'lucide-react';
 import { i18n } from '../../i18n';
 import type { Agent } from '../../types';
@@ -39,17 +40,26 @@ export const Assignment_Modal: React.FC<Assignment_Modal_Props> = ({
     agents,
     on_toggle_assignment
 }) => {
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(Boolean(is_open && assign_target), on_close, dialog_ref);
+
     if (!is_open || !assign_target) return null;
 
     return (
-        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-zinc-950 border border-zinc-800 w-full max-w-md rounded-2xl shadow-2xl flex flex-col relative overflow-hidden">
+        <div
+            ref={dialog_ref}
+            className="fixed inset-0 z-[60] bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={i18n.t('agent_manager.modal_assign_title', { type: assign_target.type.toUpperCase(), name: assign_target.name })}
+        >
+            <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-800 w-full max-w-md rounded-xl flex flex-col relative overflow-hidden">
                 <div className="neural-grid opacity-10" />
                 <div className="p-5 border-b border-zinc-800 flex justify-between items-center shrink-0 relative z-10 bg-zinc-950/50">
                     <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2 uppercase tracking-wider">
                         <Users className="text-emerald-500" size={16} /> {i18n.t('agent_manager.modal_assign_title', { type: assign_target.type.toUpperCase(), name: assign_target.name })}
                     </h2>
-                    <button onClick={on_close} className="text-zinc-500 hover:text-zinc-300 p-1">✕</button>
+                    <button type="button" onClick={on_close} aria-label="Close assignment modal" className="text-zinc-500 hover:text-zinc-300 p-1 rounded-lg">✕</button>
                 </div>
                 <div className="p-6 space-y-4 relative z-10 bg-zinc-950/80">
                     <p className="text-xs text-zinc-500 font-mono leading-relaxed">

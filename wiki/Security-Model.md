@@ -89,7 +89,9 @@ npm run engine
 Or use the automated script:
 
 ```bash
-python execution/rotate_token.py --new-token new-token-value
+python execution/rotate_token.py --grace-secs 300
+# After restarting engine and migrating clients:
+python execution/rotate_token.py --confirm
 ```
 
 ---
@@ -136,7 +138,7 @@ Entry N:
   params: { ... }
   timestamp: 2026-06-26T22:00:00Z
   prev_hash: sha256(Entry N-1)
-  signature: hmac(entry, AUDIT_SECRET)
+  signature: ed25519(entry, AUDIT_PRIVATE_KEY)
 ```
 
 Tamper detection: any modification to a historical entry invalidates all subsequent hashes. The `verify_head()` method validates the full chain.

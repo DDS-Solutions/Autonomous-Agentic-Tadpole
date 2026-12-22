@@ -47,7 +47,7 @@ export const Observability_Sidebar: React.FC<Observability_Sidebar_Props> = ({
     return (
         <div className={clsx(
             "flex flex-col gap-4 relative pb-10",
-            is_detached_context ? "w-[400px] border-l border-zinc-900 bg-black/20" : "w-[400px]",
+            is_detached_context ? "w-[400px] border-l border-zinc-900 bg-zinc-950/20" : "w-[400px]",
             className
         )}>
             {/* Sector Stack: Lineage -> Waterfall -> Log */}

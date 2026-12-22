@@ -77,9 +77,9 @@ chmod +x .git/hooks/pre-commit
 The startup orchestration uses a phased startup system based on the `SystemService` trait defined in `server-rs/src/startup/mod.rs`.
 
 **Workflow:**
-1. Define a service struct in a new file under `server-rs/src/startup/services/` (e.g., `server-rs/src/startup/services/custom_service.rs`):
+1. Define a service struct in a new file under `server-rs/src/startup/services/` (e.g., `server-rs/src/startup/services/<custom_service>.rs`):
    ```rust
-   use crate::startup::{SystemService, SystemContext};
+   use crate::startup::{ShutdownPhase, SystemContext, SystemService};
    use async_trait::async_trait;
    
    pub struct CustomSystemWorker;
@@ -92,6 +92,10 @@ The startup orchestration uses a phased startup system based on the `SystemServi
    
        fn is_critical(&self) -> bool {
            false // Set to true if boot should fail if this service crashes
+       }
+
+       fn shutdown_phase(&self) -> ShutdownPhase {
+           ShutdownPhase::Phase2TelemetryMonitoring
        }
    
        async fn start(&self, context: SystemContext) -> Result<(), anyhow::Error> {

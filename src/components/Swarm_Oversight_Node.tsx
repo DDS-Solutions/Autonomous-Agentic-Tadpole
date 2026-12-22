@@ -44,7 +44,7 @@ export const Swarm_Oversight_Node: React.FC<Swarm_Oversight_Node_Props> = ({ clu
                         <div className="absolute -top-6 left-8 w-px h-6 bg-green-500/30 group-hover:bg-green-500/60 transition-colors"></div>
                         <div className="absolute -top-6 left-8 -ml-[3px] w-[7px] h-[7px] rounded-full bg-green-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]"></div>
 
-                        <div className="bg-zinc-950 border border-green-500/30 rounded-xl overflow-hidden shadow-2xl relative z-10">
+                        <div className="bg-zinc-950 border border-green-500/30 rounded-xl overflow-hidden relative z-10">
                             {/* Header */}
                             <div className="bg-green-500/10 px-4 py-2 border-b border-green-500/20 flex items-center justify-between">
                                 <div className="flex items-center gap-2">
@@ -72,7 +72,7 @@ export const Swarm_Oversight_Node: React.FC<Swarm_Oversight_Node_Props> = ({ clu
 
                             <div className="p-4 space-y-4">
                                 {/* Reasoning Trace */}
-                                <div className="bg-black/40 p-3 rounded-lg border border-zinc-800/50 relative overflow-hidden">
+                                <div className="bg-zinc-950/40 p-3 rounded-lg border border-zinc-800/50 relative overflow-hidden">
                                     <div className="absolute top-0 left-0 w-1 h-full bg-green-500/20" />
                                     <div className="text-[9px] font-bold text-zinc-500 mb-1.5 uppercase tracking-wide flex items-center gap-2">
                                         <Activity size={10} className="text-green-500" /> {i18n.t('oversight.reasoning_trace')}

@@ -51,12 +51,12 @@ export function Add_Node_Dialog({
 }: Add_Node_Dialog_Props) {
     return (
         <>
-            <tr className="bg-green-500/5 animate-in slide-in-from-top-2 duration-300">
+            <tr className="bg-green-500/5">
                 <td className="px-8 py-4">
                     <label htmlFor="new-node-name" className="sr-only">{i18n.t('model_manager.inventory.col_identity')}</label>
                     <input
                         id="new-node-name"
-                        className="bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-green-500 font-mono"
+                        className="bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-emerald-500 font-mono"
                         placeholder={i18n.t('model_manager.add_node.placeholder_name')}
                         value={new_node.name}
                         onChange={e => on_update_new_node({ name: e.target.value })}
@@ -83,7 +83,7 @@ export function Add_Node_Dialog({
                     </select>
                     {is_custom_modality && (
                         <input
-                            className="mt-2 bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-green-500 font-mono"
+                            className="mt-2 bg-[color:var(--color-background)] border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-emerald-500 font-mono"
                             placeholder={i18n.t('model_manager.add_node.placeholder_custom_modality')}
                             value={custom_modality}
                             onChange={e => on_set_custom_modality(e.target.value)}
@@ -122,7 +122,7 @@ export function Add_Node_Dialog({
                                     <input
                                         type="number"
                                         min="0"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.rpm}
                                         onChange={e => on_update_new_node({ rpm: parseInt(e.target.value) || 0 })}
                                     />
@@ -134,7 +134,7 @@ export function Add_Node_Dialog({
                                     <input
                                         type="number"
                                         min="0"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.tpm}
                                         onChange={e => on_update_new_node({ tpm: parseInt(e.target.value) || 0 })}
                                     />
@@ -146,7 +146,7 @@ export function Add_Node_Dialog({
                                     <input
                                         type="number"
                                         min="0"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.rpd}
                                         onChange={e => on_update_new_node({ rpd: parseInt(e.target.value) || 0 })}
                                     />
@@ -158,7 +158,7 @@ export function Add_Node_Dialog({
                                     <input
                                         type="number"
                                         min="0"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.tpd}
                                         onChange={e => on_update_new_node({ tpd: parseInt(e.target.value) || 0 })}
                                     />
@@ -173,7 +173,7 @@ export function Add_Node_Dialog({
                                         type="number"
                                         min="0"
                                         step="1000"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-zinc-300 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.context_window ?? 128000}
                                         onChange={e => on_update_new_node({ context_window: parseInt(e.target.value) || 0 })}
                                     />
@@ -186,7 +186,7 @@ export function Add_Node_Dialog({
                                         type="number"
                                         min="0"
                                         step="any"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.input_cost_per_m ?? 0}
                                         onChange={e => on_update_new_node({ input_cost_per_m: parseFloat(e.target.value) || 0 })}
                                     />
@@ -199,7 +199,7 @@ export function Add_Node_Dialog({
                                         type="number"
                                         min="0"
                                         step="any"
-                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-green-500/50"
+                                        className="w-full bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded px-2 py-1 text-xs text-emerald-400 font-mono focus:outline-none focus:border-emerald-500/50"
                                         value={new_node.output_cost_per_m ?? 0}
                                         onChange={e => on_update_new_node({ output_cost_per_m: parseFloat(e.target.value) || 0 })}
                                     />

@@ -27,20 +27,17 @@ Tadpole OS stores the following categories of data within the persistent SQLite 
 
 ## GDPR Right to Erasure (Cascading Deletion)
 
-When an operator requests the deletion of a specific agent (via `DELETE /v1/agents/:id`), Tadpole OS carries out a **Cascading Deletion Transaction** to prevent data fragmentation and eliminate residual PII:
+When an operator requests the deletion of a specific agent (via `DELETE /v1/agents/{id}`), `delete_agent_cascade` (`server-rs/src/agent/persistence.rs`) executes an atomic `BEGIN IMMEDIATE` **Cascading Deletion Transaction** to prevent data fragmentation and eliminate residual operational state while preserving cryptographic accountability:
 
-- **Agent Identity**: Purged from `agents` table.
-- **Budget quotas**: Purged from `agent_quotas` table.
-- **Data ingestion hooks**: Purged from `sync_manifest` table.
-- **Memories**: Purged from `fallback_memories` table.
-- **Collaborations**: Purged from `agent_hires` table (both as requester and worker).
-- **Audit Records**: Purged from `audit_trail` table.
+- **A2A Counterparty Guard**: Rejects deletion with `409 Conflict` if the agent holds `a2a_ledger` counterparty history (suspend the agent instead to preserve financial ledger integrity).
+- **Tamper-Evident Audit Preservation**: Preserves the append-only `audit_trail` Merkle chain intact and detaches `oversight_log.mission_id` (`SET NULL`).
+- **Child-First Operational Purge**: Deletes dependent rows child-first across `mission_logs`, `swarm_context`, `agent_directives`, `peer_reviews`, `mission_nodes`, `mission_quotas`, `file_revisions`, `mission_history`, `agent_economics_meta`, `agent_quotas`, `sync_manifest`, `fallback_memories`, `agent_hires`, `skill_subscriptions`, `agent_tasks`, and finally `agents`.
 
 ## Retention Schedules
 
 - **Audit Trails**: Retained for 90 days. Can be cleared earlier by executing a manual purge command.
 - **Continuous Logs**: Stored under `.tmp/` and pruned automatically when size exceeds 500MB.
 - **Telemetry Event Logs**: Daily JSONL rotation under `logs/events_YYYY-MM-DD.jsonl` managed by `FileTelemetrySink`, retaining 7 days of rolling events with automatic background sweeping.
-- **Tool Observation Overflow**: Large tool observation payloads (>2,000 characters) offloaded to `.tmp/tool_overflow/<call_id>.txt` are transient runtime artifacts pruned during workspace snapshot and cleanup routines.
+- **Tool Observation Overflow**: Large tool observation payloads exceeding the default `24,000`-character threshold (configurable via `TOOL_OBSERVATION_THRESHOLD_CHARS`) offloaded to `.tmp/tool_overflow/tool_output_<timestamp>_<id>.txt` are transient runtime artifacts pruned during workspace snapshot and cleanup routines.
 
 [//]: # (Metadata: [DATA_RETENTION])

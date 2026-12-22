@@ -63,7 +63,7 @@ export default function Workspaces() {
                 </script>
             </div>
 
-            <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-20 max-w-7xl mx-auto h-full overflow-y-auto custom-scrollbar px-6 pt-6">
+            <div className="space-y-12 pb-20 max-w-7xl mx-auto h-full overflow-y-auto custom-scrollbar px-6 pt-6">
 
                 {/* Mission Clusters Grouped by Department */}
                 {(clusters || []).map((cluster) => (
@@ -129,7 +129,7 @@ export default function Workspaces() {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                             {/* Workspace Details Card */}
-                            <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl group hover:border-zinc-700 transition-all flex flex-col gap-4 relative overflow-hidden shadow-2xl">
+                            <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl group hover:border-zinc-700 transition-all flex flex-col gap-4 relative overflow-hidden">
                                 <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
                                     <Folder size={48} />
                                 </div>
@@ -160,7 +160,7 @@ export default function Workspaces() {
                             </div>
 
                             {/* Pending Approvals (Option C: Task Branches) */}
-                            <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl md:col-span-1 xl:col-span-2 flex flex-col gap-4 relative shadow-2xl">
+                            <div className="bg-zinc-900 border border-zinc-800 p-5 rounded-2xl md:col-span-1 xl:col-span-2 flex flex-col gap-4 relative">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em] flex items-center gap-2">
                                         <Clock size={12} className="text-amber-500" />
@@ -170,7 +170,7 @@ export default function Workspaces() {
 
                                 <div className="flex-1 overflow-y-auto max-h-48 custom-scrollbar space-y-2">
                                     {(cluster.pending_tasks || []).length === 0 ? (
-                                        <div className="h-full flex items-center justify-center text-zinc-700 text-[10px] uppercase font-bold tracking-widest italic animate-in fade-in">
+                                        <div className="h-full flex items-center justify-center text-zinc-700 text-[10px] uppercase font-bold tracking-widest italic">
                                             {i18n.t('workspaces.empty_branches')}
                                         </div>
                                     ) : (
@@ -234,7 +234,7 @@ export default function Workspaces() {
                 ))}
 
                 {/* GEO Optimization: Citation Magnet (Table/Stats) */}
-                <section className="pt-12 border-t border-zinc-900 animate-in fade-in slide-in-from-bottom-4 duration-1000">
+                <section className="pt-12 border-t border-zinc-900">
                     <h2 className="text-xs font-bold text-zinc-600 uppercase tracking-[0.3em] mb-6 flex items-center gap-2">
                         <Database size={14} className="text-green-500" />
                         {i18n.t('workspaces.header_sync_metrics', { defaultValue: 'Sovereign Synchronization Metrics' })}

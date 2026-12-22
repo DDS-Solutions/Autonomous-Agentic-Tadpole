@@ -421,7 +421,7 @@ export const Swarm_Visualizer: React.FC<{ is_detached?: boolean, on_detach?: () 
             {selected_node && (
                 <div 
                     data-testid="swarm-quick-command-bar"
-                    className="absolute bottom-8 left-8 right-40 bg-zinc-900/90 backdrop-blur-md border border-zinc-800 rounded-xl p-3 shadow-2xl z-20 flex flex-col gap-2 max-w-xl"
+                    className="absolute bottom-8 left-8 right-40 bg-zinc-900/90 backdrop-blur-md border border-zinc-800 rounded-xl p-3 z-20 flex flex-col gap-2 max-w-xl"
                 >
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">

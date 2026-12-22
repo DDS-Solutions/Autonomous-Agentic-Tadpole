@@ -21,20 +21,20 @@ The primary runtime architecture for Tadpole OS is:
 1. **Rust Engine (`server-rs`)**: Native Axum/Tokio HTTP & WebSocket control plane on `127.0.0.1:8000`.
 2. **Web Dashboard (`src/`)**: React 19 / TypeScript SPA served directly by the Rust engine or Vite dev server.
 
-Desktop containerization via Tauri is an **optional packaging target**. To initialize a full native Tauri desktop runner:
+Desktop containerization via Tauri is an **optional packaging target** already configured as a Cargo workspace member (`src-tauri/Cargo.toml`, `src-tauri/src/{lib,main}.rs`, `src-tauri/tauri.conf.json` mapping frontend distribution to `../dist`). To run or package the native desktop shell:
 
-1. Scaffold the Tauri v2 Rust project harness:
-   ```bash
-   npx tauri init
-   ```
-2. Verify `tauri.conf.json` maps frontend distribution to `../dist`.
-3. Run desktop dev:
+1. Ensure the frontend and Rust dependencies are installed (`npm install`).
+2. Run desktop dev:
    ```bash
    npm run tauri:dev
    ```
-4. Build desktop release:
+3. Build desktop release:
    ```bash
    npm run tauri:build
+   ```
+4. Regenerate desktop icons (optional):
+   ```bash
+   npm run tauri:icon
    ```
 
 <!-- Telemetry Tag: [tauri_readme] -->

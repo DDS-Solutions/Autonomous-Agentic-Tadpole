@@ -50,7 +50,7 @@ export const Skill_Card: React.FC<Skill_Card_Props> = ({ skill, on_edit, on_assi
                     <h3 className="font-mono text-sm">{skill.name}</h3>
                 </div>
                 <p className="text-zinc-500 text-xs line-clamp-2 mb-4 h-8 leading-relaxed font-mono">{skill.description}</p>
-                <div className="bg-black/40 border border-zinc-800/50 p-2.5 rounded font-mono text-[10px] text-zinc-300 flex items-center gap-2 overflow-x-auto">
+                <div className="bg-zinc-950/40 border border-zinc-800/50 p-2.5 rounded font-mono text-[10px] text-zinc-300 flex items-center gap-2 overflow-x-auto">
                     <Terminal className="w-3 h-3 flex-shrink-0 text-zinc-500" />
                     <span className="whitespace-nowrap">{skill.execution_command}</span>
                 </div>

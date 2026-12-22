@@ -53,7 +53,12 @@ impl ContextArbiter {
         let pressure_clone = memory_pressure.clone();
 
         tokio::spawn(async move {
-            let mut sys = System::new_all();
+            let Ok(mut sys) = System::new_all() else {
+                tracing::warn!(
+                    "[ContextArbiter] Failed to initialize sysinfo::System; memory pressure polling disabled."
+                );
+                return;
+            };
             let mut interval = tokio::time::interval(std::time::Duration::from_millis(1000));
             loop {
                 interval.tick().await;

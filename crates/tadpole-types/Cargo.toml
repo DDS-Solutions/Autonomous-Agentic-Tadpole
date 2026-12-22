@@ -10,6 +10,6 @@ regex = "1.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 specta = { version = "2.0.0-rc.21", features = ["derive", "chrono", "serde", "export", "serde_json"] }
-sqlx = { version = "0.8", default-features = false, features = ["sqlite", "chrono", "json", "derive"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "chrono", "json", "derive"] }
 thiserror = "2.0.21"
 tracing = "0.1"

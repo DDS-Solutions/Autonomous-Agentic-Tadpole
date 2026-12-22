@@ -74,7 +74,7 @@ impl MissionCatalogFilters {
         })
     }
 
-    pub fn apply(&self, qb: &mut QueryBuilder<'_, Sqlite>) {
+    pub fn apply(&self, qb: &mut QueryBuilder<Sqlite>) {
         if let Some(ref st) = self.status {
             qb.push(" AND status = ");
             qb.push_bind(st.clone());

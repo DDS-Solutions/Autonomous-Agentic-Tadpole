@@ -123,7 +123,7 @@ export const Node_Model_Slots: React.FC<Node_Model_Slots_Props> = ({
                     }}
                 />
                 {is_open && createPortal(
-                    <div className="fixed mt-1 w-56 bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded-xl shadow-2xl z-50 py-1.5 max-h-60 overflow-y-auto custom-scrollbar"
+                    <div className="fixed mt-1 w-56 bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded-xl z-50 py-1.5 max-h-60 overflow-y-auto custom-scrollbar"
                          style={{ top: dropdown_pos[slot_idx]?.top || 0, left: dropdown_pos[slot_idx]?.left || 0 }}>
                         {available_models.map((m) => (
                             <button key={m.id} onClick={() => {

@@ -41,7 +41,7 @@ export function Local_Server_Module({
     on_stop 
 }: Local_Server_Module_Props): React.ReactElement {
     return (
-        <div className="space-y-3 p-4 bg-green-500/5 border border-green-500/10 rounded-2xl animate-in slide-in-from-top-2 border-dashed">
+        <div className="space-y-3 p-4 bg-green-500/5 border border-green-500/10 rounded-2xl border-dashed">
             <div className="flex items-center justify-between">
                 <label htmlFor="provider-local-path" className="text-[10px] font-bold text-green-400 uppercase tracking-[0.2em] flex items-center gap-2">
                     <Server size={12} />
@@ -75,7 +75,7 @@ export function Local_Server_Module({
                     placeholder={i18n.t('provider.placeholder_local_path', { defaultValue: 'Paste local server link or path...' })}
                     value={path}
                     onChange={(e) => on_path_change(e.target.value)}
-                    className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg px-3 py-2 text-[10px] text-zinc-400 focus:outline-none focus:border-green-500/40 font-mono"
+                    className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg px-3 py-2 text-[10px] text-zinc-400 focus:outline-none focus:border-emerald-500/40 font-mono"
                     aria-label={i18n.t('provider.local_server_path_label')}
                 />
             </div>

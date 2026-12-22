@@ -56,7 +56,7 @@ export const Skill_Header: React.FC<Skill_Header_Props> = ({ stats, handlers, st
                             }`}
                     >
                         {i18n.t('skills.user_registry')}
-                        <span className={`px-1 rounded ${state.active_category === 'user' ? 'bg-black/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
+                        <span className={`px-1 rounded ${state.active_category === 'user' ? 'bg-zinc-950/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
                             {stats.user_registry_count}
                         </span>
                     </button>
@@ -68,7 +68,7 @@ export const Skill_Header: React.FC<Skill_Header_Props> = ({ stats, handlers, st
                             }`}
                     >
                         {i18n.t('skills.ai_services')}
-                        <span className={`px-1 rounded ${state.active_category === 'ai' ? 'bg-black/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
+                        <span className={`px-1 rounded ${state.active_category === 'ai' ? 'bg-zinc-950/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
                             {stats.ai_services_count}
                         </span>
                     </button>
@@ -121,7 +121,7 @@ export const Skill_Header: React.FC<Skill_Header_Props> = ({ stats, handlers, st
                         placeholder={i18n.t('agent_manager.placeholder_search')}
                         value={state.search_query}
                         onChange={(e) => handlers.set_search_query(e.target.value)}
-                        className="bg-zinc-900 border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-green-500/50 w-48 transition-all"
+                        className="bg-zinc-900 border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500/50 w-48 transition-all"
                     />
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600" size={12} />
                 </div>

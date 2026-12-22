@@ -81,7 +81,7 @@ export const Node_Health: React.FC<Node_Health_Props> = ({ agent, on_close }) =>
     };
 
     return (
-        <div className="absolute inset-0 bg-zinc-950/95 backdrop-blur-md z-[60] flex flex-col p-3 border border-zinc-800/50 rounded-lg animate-in fade-in zoom-in-95 duration-200">
+        <div className="absolute inset-0 bg-zinc-950/95 backdrop-blur-md z-[60] flex flex-col p-3 border border-zinc-800/50 rounded-lg">
             <div className="flex items-center justify-between mb-3 border-b border-zinc-800/50 pb-2">
                 <div className="flex items-center gap-2">
                     <Shield size={14} className="text-green-400" />

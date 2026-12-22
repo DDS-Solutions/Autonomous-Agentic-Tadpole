@@ -102,7 +102,7 @@ export const Confirm_Dialog: React.FC<Confirm_Dialog_Props> = ({
 
     return createPortal(
         <div
-            className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+            className="fixed inset-0 flex items-center justify-center bg-zinc-950/60 backdrop-blur-sm"
             style={{ zIndex: Z_INDEX_MAP.dialog }}
             onClick={on_cancel}
         >
@@ -113,7 +113,7 @@ export const Confirm_Dialog: React.FC<Confirm_Dialog_Props> = ({
                 aria-labelledby="dialog-title"
                 aria-describedby="dialog-message"
                 onClick={(e) => e.stopPropagation()}
-                className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-[420px] w-[90%] shadow-2xl animate-in zoom-in-95 slide-in-from-bottom-4 duration-300"
+                className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 max-w-[420px] w-[90%]"
             >
                 <h3 id="dialog-title" className={`text-base font-bold mb-2 uppercase tracking-tight ${variantStyle.split(' ')[0]}`}>
                     {title}

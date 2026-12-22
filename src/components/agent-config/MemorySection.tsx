@@ -64,7 +64,7 @@ export function MemorySection({
     const [connectorInput, setConnectorInput] = useState('');
 
     return (
-        <div className="p-4 space-y-8 animate-in fade-in duration-300">
+        <div className="p-4 space-y-8">
             {/* Phase 2: SME Data Connectors */}
             <div className="space-y-4">
                 <div className="flex items-center justify-between px-2">
@@ -136,9 +136,11 @@ export function MemorySection({
                             style={{ borderLeft: `2px solid ${themeColor}40` }}
                         />
                         <button
+                            type="button"
                             onClick={onSaveMemory}
                             disabled={isFeatureDisabled}
-                            className="p-2 text-black rounded-xl transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed"
+                            aria-label="Inject neural memory"
+                            className="p-2 text-zinc-950 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                             style={{ backgroundColor: themeColor }}
                         >
                             <Brain size={16} />
@@ -149,7 +151,7 @@ export function MemorySection({
                 <div className="space-y-2">
                     <div className="flex items-center justify-between px-2">
                         <label className="block text-[10px] font-bold text-zinc-600 uppercase tracking-[0.2em]">{i18n.t('agent_config.label_persisted_memories')}</label>
-                        <button onClick={onRefresh} disabled={isLoading || isFeatureDisabled} className="p-1 hover:bg-zinc-800 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                        <button type="button" onClick={onRefresh} disabled={isLoading || isFeatureDisabled} aria-label="Refresh persisted memories" className="p-1 hover:bg-zinc-800 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                             <RefreshCw size={10} className={`text-zinc-500 ${isLoading ? 'animate-spin' : ''}`} />
                         </button>
                     </div>

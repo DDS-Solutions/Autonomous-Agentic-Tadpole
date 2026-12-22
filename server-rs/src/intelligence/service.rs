@@ -53,6 +53,14 @@ pub struct ResolveResponse {
     pub truncation_estimate: bool,
 }
 
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 pub struct IntelligenceService {
     state: Arc<AppState>,
 }
@@ -83,16 +91,22 @@ impl IntelligenceService {
         let limit = max_nodes
             .unwrap_or(crate::intelligence::graph::constants::MAX_NODES)
             .min(crate::intelligence::graph::constants::MAX_NODES);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_worker = Arc::clone(&cancel);
+        let _cancel_guard = CancelOnDrop(Arc::clone(&cancel));
 
-        let (nodes, links, anomalies) = tokio::task::spawn_blocking(move || {
+        let task_future = tokio::task::spawn_blocking(move || {
             let guard = swap_clone.load();
 
             let mut nodes = Vec::new();
             let mut links = Vec::new();
             let mut node_indices = std::collections::HashSet::new();
 
-            // 1. Filter nodes based on optional path prefix
+            // 1. Filter nodes based on optional path prefix (cooperatively cancellable)
             for idx in guard.graph.node_indices() {
+                if cancel_worker.load(Ordering::Relaxed) {
+                    return (Vec::new(), Vec::new(), Vec::new());
+                }
                 if let Some(node) = guard.graph.node_weight(idx) {
                     let matches = if let Some(ref prefix) = prefix_clean {
                         let real_path = guard
@@ -126,6 +140,9 @@ impl IntelligenceService {
             // 2. Filter edges: zero string allocations for non-matching edges
             use petgraph::visit::EdgeRef;
             for edge in guard.graph.edge_references() {
+                if cancel_worker.load(Ordering::Relaxed) {
+                    return (Vec::new(), Vec::new(), Vec::new());
+                }
                 if !node_indices.contains(&edge.source()) || !node_indices.contains(&edge.target())
                 {
                     continue;
@@ -144,14 +161,27 @@ impl IntelligenceService {
                 });
             }
 
+            if cancel_worker.load(Ordering::Relaxed) {
+                return (Vec::new(), Vec::new(), Vec::new());
+            }
             let filtered_anomalies = guard.find_anomalies_filtered(prefix_clean.as_deref());
 
             (nodes, links, filtered_anomalies)
-        })
-        .await
-        .map_err(|e| {
-            AppError::InternalServerError(format!("Graph processing thread panicked: {}", e))
-        })?;
+        });
+
+        let (nodes, links, anomalies) = match timeout(Duration::from_secs(5), task_future).await {
+            Ok(res) => res.map_err(|e| {
+                AppError::InternalServerError(format!("Graph processing thread panicked: {}", e))
+            })?,
+            Err(_) => {
+                cancel.store(true, Ordering::Relaxed);
+                return Err(AppError::DomainError {
+                    code: "GRAPH_TIMEOUT".to_string(),
+                    detail: "Code graph serialization timed out after 5 seconds".to_string(),
+                    help_link: None,
+                });
+            }
+        };
 
         Ok(GraphResponse {
             nodes,
@@ -284,12 +314,6 @@ impl IntelligenceService {
         let query_path = path.replace('\\', "/");
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
-        struct CancelOnDrop(Arc<AtomicBool>);
-        impl Drop for CancelOnDrop {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
         let _cancel_guard = CancelOnDrop(Arc::clone(&cancel));
 
         let task_future = tokio::task::spawn_blocking(move || {
@@ -361,12 +385,6 @@ impl IntelligenceService {
         let query_path = path.replace('\\', "/");
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
-        struct CancelOnDrop(Arc<AtomicBool>);
-        impl Drop for CancelOnDrop {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::Relaxed);
-            }
-        }
         let _cancel_guard = CancelOnDrop(Arc::clone(&cancel));
 
         let bpe_arc = self.state.resources.get_tokenizer_bpe().await;

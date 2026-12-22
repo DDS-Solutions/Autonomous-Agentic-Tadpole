@@ -49,7 +49,7 @@ export const Workflow_Card: React.FC<Workflow_Card_Props> = ({ workflow, on_edit
                     <div className="w-2 h-2 rounded-full bg-amber-500/30 group-hover:bg-amber-400 group-hover:shadow-[0_0_8px_rgba(245,158,11,0.5)] transition-all shrink-0 mt-0.5"></div>
                     <h3 className="font-mono text-sm">{workflow.name}</h3>
                 </div>
-                <div className="bg-black/40 border border-zinc-800/50 p-3 rounded text-[11px] text-zinc-400 font-mono whitespace-pre-wrap max-h-64 overflow-y-auto custom-scrollbar flex-1">
+                <div className="bg-zinc-950/40 border border-zinc-800/50 p-3 rounded text-[11px] text-zinc-400 font-mono whitespace-pre-wrap max-h-64 overflow-y-auto custom-scrollbar flex-1">
                     <div className="space-y-1">
                         {workflow.content.split('\n').map((line, i) => (
                             <div key={i} className={`flex items-start gap-2 ${line.trim().startsWith('-') || line.trim().match(/^\d+\./) ? 'pl-2 border-l-2 border-amber-500/30' : ''}`}>

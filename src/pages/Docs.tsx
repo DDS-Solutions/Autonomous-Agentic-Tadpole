@@ -217,7 +217,7 @@ ${i18n.t('docs.error_footer')}
 
             <div className="flex gap-6 h-full min-h-0">
                 {/* --- Shared Sidebar Slot --- */}
-                <div className="w-64 hidden lg:block sticky top-0 self-start space-y-6 shrink-0 flex flex-col h-full overflow-hidden animate-in fade-in slide-in-from-left-4 duration-500">
+                <div className="w-64 hidden lg:block sticky top-0 self-start space-y-6 shrink-0 flex flex-col h-full overflow-hidden">
 
                     {/* Knowledge Sidebar Content */}
                     {activeTab === 'knowledge' && (
@@ -285,7 +285,7 @@ ${i18n.t('docs.error_footer')}
 
                     {/* Operations Manual TOC Sidebar */}
                     {activeTab === 'manual' && (
-                        <div className="flex flex-col h-full animate-in fade-in slide-in-from-left-4 duration-500">
+                        <div className="flex flex-col h-full">
                             <div className="flex items-center gap-2 text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4 px-3">
                                 <List size={12} />
                                 {i18n.t('docs.manual_sections')}
@@ -321,7 +321,7 @@ ${i18n.t('docs.error_footer')}
                 </div>
 
                 {/* --- Main Content Area --- */}
-                <div className="flex-1 bg-zinc-950/30 px-6 lg:px-12 py-10 rounded-2xl border border-zinc-900 shadow-2xl min-h-0 overflow-y-auto custom-scrollbar relative animate-in fade-in slide-in-from-bottom-2 duration-500 docs-content-area">
+                <div className="flex-1 bg-zinc-950/30 px-6 lg:px-12 py-10 rounded-2xl border border-zinc-900 min-h-0 overflow-y-auto custom-scrollbar relative docs-content-area">
                     {isLoading ? (
                         <div className="flex flex-col items-center justify-center h-full gap-4 text-zinc-600">
                             <div className="w-8 h-8 border-2 border-zinc-800 border-t-zinc-400 rounded-full animate-spin" />

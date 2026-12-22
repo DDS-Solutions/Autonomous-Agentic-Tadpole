@@ -6,14 +6,14 @@
 > - **Telemetry Link**: Search `[design]` in audit logs.
 >
 > ### AI Assist Note
-> Core technical resource for the Tadpole OS Sovereign infrastructure.
+> Core technical resource for the A-A Tadpole OS Sovereign infrastructure.
 >
 > ### 🔍 Debugging & Observability
 > Traceability via `parity_guard.py`.
 
 ---
 version: "1.2.0"
-name: "Tadpole-OS"
+name: "A-A Tadpole-OS"
 description: "Sovereign, high-performance runtime for multi-agent swarms."
 colors:
   zinc-950: "#09090b"
@@ -91,10 +91,11 @@ Architectural Minimalism meets Sovereign Intelligence. Tadpole OS is designed to
 
 ## Colors
 The palette is centered on high-fidelity neutrals to reduce cognitive load, with vibrant accents for intelligence status.
-- **Background (#040405):** Deepest zinc for maximum contrast.
-- **Surface (#0a0a0c):** The primary container color for panels and modules.
+- **Background (#09090b / `zinc-950`):** Deepest zinc for maximum contrast (matches `--color-theme-950`).
+- **Surface (#18181b / `zinc-900`):** The primary container color for panels and modules (matches `--color-theme-900`).
 - **Neural Pulse (#e4e4e7):** High-contrast highlight for active status and text.
 - **Cyber Green (#22c55e):** Success and health indicators.
+- **Focus Ring (#10b981 / `emerald-500`):** Universal keyboard accessibility focus ring.
 
 ## Typography
 Clean, geometric sans-serif for readability, paired with high-precision monospaced fonts for technical data.

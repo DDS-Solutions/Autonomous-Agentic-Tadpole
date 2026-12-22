@@ -261,7 +261,7 @@ export default function Missions() {
     }, [active_proposals, agents, store_update_agent, apply_proposal_store]);
 
     return (
-        <div className="h-full flex flex-col animate-in fade-in duration-500" aria-label="Missions Board">
+        <div className="h-full flex flex-col" aria-label="Missions Board">
             {/* GEO Optimization: Structured Data & Semantic Header */}
             <script type="application/ld+json">
             {JSON.stringify({
@@ -363,7 +363,7 @@ export default function Missions() {
                                         type="text"
                                         placeholder={i18n.t('missions.objective_placeholder')}
                                         aria-label={i18n.t('missions.header_objective')}
-                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-green-500 transition-colors"
+                                        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors"
                                         value={active_cluster.objective}
                                         onChange={(e) => update_cluster_objective(active_cluster.id, e.target.value)}
                                     />
@@ -371,7 +371,7 @@ export default function Missions() {
 
                                 {/* Proposals */}
                                 {active_proposals[active_cluster.id] && (
-                                    <div className={`p-4 rounded-xl border ${get_theme_colors(active_cluster.theme).bg} ${get_theme_colors(active_cluster.theme).border} animate-in slide-in-from-top-4`}>
+                                    <div className={`p-4 rounded-xl border ${get_theme_colors(active_cluster.theme).bg} ${get_theme_colors(active_cluster.theme).border} `}>
                                         <div className="flex justify-between items-start gap-4">
                                             <div className="flex gap-4">
                                                 <div className={`p-2 rounded-lg bg-zinc-900 border ${get_theme_colors(active_cluster.theme).border}`}>
@@ -410,7 +410,7 @@ export default function Missions() {
                                         </h4>
                                         <div className="space-y-3">
                                             {(active_cluster.pending_tasks || []).filter((t: Task_Branch) => (t.id || '').startsWith('ho-') && t.status === 'pending').map((task: Task_Branch) => (
-                                                <div key={task.id} className="p-3 bg-black/40 border border-amber-500/20 rounded-lg flex items-center justify-between gap-4">
+                                                <div key={task.id} className="p-3 bg-zinc-950/40 border border-amber-500/20 rounded-lg flex items-center justify-between gap-4">
                                                     <div className="flex flex-col gap-1">
                                                         <div className="flex items-center gap-2">
                                                             <p className="text-xs text-zinc-100">{task.description}</p>

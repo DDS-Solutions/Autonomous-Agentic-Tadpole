@@ -124,6 +124,16 @@ describe('Provider_Config_Panel', () => {
         expect(mock_on_close).toHaveBeenCalled();
     });
 
+    it('declares dialog role and closes on Escape key from inside inputs', () => {
+        render(<Provider_Config_Panel provider={mock_provider} on_close={mock_on_close} />);
+
+        const dialog = screen.getByRole('dialog');
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(mock_on_close).toHaveBeenCalled();
+    });
+
     it('shows error message for invalid JSON in custom headers', async () => {
         render(<Provider_Config_Panel provider={mock_provider} on_close={mock_on_close} />);
         

@@ -109,7 +109,7 @@ const Trace_Detail_Panel: React.FC<TraceDetailPanelProps> = ({
     return (
         <div className={clsx(
             "flex flex-col h-full bg-zinc-950 font-sans border-[color:var(--color-border)] select-none",
-            is_detached ? "w-full p-6" : "w-80 border-l border-zinc-800 bg-zinc-900/60 backdrop-blur-md p-4 animate-in slide-in-from-right duration-200"
+            is_detached ?"w-full p-6" :"w-80 border-l border-zinc-800 bg-zinc-900/60 backdrop-blur-md p-4 duration-200"
         )}>
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/5 pb-3 mb-4">
@@ -191,7 +191,7 @@ const Trace_Detail_Panel: React.FC<TraceDetailPanelProps> = ({
                             {Object.entries(sanitized_attributes).map(([key, value]) => (
                                 <div key={key} className="bg-zinc-900/50 border border-white/5 rounded-lg p-2.5 font-mono">
                                     <span className="text-[8px] text-zinc-500 font-bold block mb-1 truncate" title={key}>{key}</span>
-                                    <pre className="text-[10px] text-zinc-300 font-mono whitespace-pre-wrap break-all overflow-x-auto bg-black/30 p-1.5 rounded border border-white/5">
+                                    <pre className="text-[10px] text-zinc-300 font-mono whitespace-pre-wrap break-all overflow-x-auto bg-zinc-950/30 p-1.5 rounded border border-white/5">
                                         {typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)}
                                     </pre>
                                 </div>
@@ -507,7 +507,7 @@ export const Neural_Waterfall: React.FC<{ is_detached_view?: boolean }> = ({ is_
                 {selected_span && is_details_detached && (
                     <div 
                         data-testid="detached-overlay-placeholder"
-                        className="w-80 border-l border-zinc-800 bg-zinc-950/80 backdrop-blur-sm p-6 flex flex-col items-center justify-center text-center relative select-none animate-in slide-in-from-right duration-200"
+                        className="w-80 border-l border-zinc-800 bg-zinc-950/80 backdrop-blur-sm p-6 flex flex-col items-center justify-center text-center relative select-none"
                     >
                         <div className="space-y-4 relative z-10 flex flex-col items-center justify-center">
                             <div className="relative inline-block">

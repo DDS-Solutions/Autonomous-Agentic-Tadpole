@@ -55,7 +55,7 @@ export const Section_Header: React.FC<SectionHeaderProps> = ({
             </div>
         </div>
         {action && (
-            <div className="flex items-center gap-2 animate-in fade-in slide-in-from-right-2 duration-300">
+            <div className="flex items-center gap-2">
                 {action}
             </div>
         )}

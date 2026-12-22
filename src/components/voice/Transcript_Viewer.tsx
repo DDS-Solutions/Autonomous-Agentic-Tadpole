@@ -54,7 +54,7 @@ export function Transcript_Viewer({
                     </div>
                 ) : (
                     transcript_history.map((entry, i) => (
-                        <div key={i} className="flex gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                        <div key={i} className="flex gap-3">
                             <div className={`w-8 h-8 rounded shrink-0 flex items-center justify-center text-xs font-bold transition-colors ${
                                 entry.source === 'User' ? 'bg-emerald-900/50 text-emerald-400' :
                                 entry.source === 'Agent' ? 'bg-blue-900/50 text-green-400' :

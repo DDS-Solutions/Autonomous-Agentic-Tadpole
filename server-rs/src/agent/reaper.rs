@@ -163,20 +163,15 @@ impl SwarmReaper {
     /// Reaps inactive idle swarm agents into a suspended/hibernating state,
     /// reclaiming in-memory resources and Tokio scheduler slots (Infinity pattern).
     pub async fn reap_idle_agents(pool: &sqlx::SqlitePool, idle_threshold_seconds: i64) -> Result<u64, AppError> {
-        let protected_ids = ["1", "2", "alpha", "general"];
+        const REAP_IDLE_AGENTS_SQL: &str = "UPDATE agents
+             SET status = 'suspended'
+             WHERE status = 'idle'
+               AND (tokens_used = 0 OR tokens_used IS NULL)
+               AND id NOT IN ('1', '2', 'alpha', 'general')
+               AND (updated_at IS NULL OR updated_at < datetime('now', '-' || ? || ' seconds'))";
         let mut tx = pool.begin().await.map_err(AppError::Sqlx)?;
 
-        let query = format!(
-            "UPDATE agents 
-             SET status = 'suspended' 
-             WHERE status = 'idle' 
-               AND (tokens_used = 0 OR tokens_used IS NULL)
-               AND id NOT IN ('{}')
-               AND (updated_at IS NULL OR updated_at < datetime('now', '-' || ? || ' seconds'))",
-            protected_ids.join("','")
-        );
-
-        let res = sqlx::query(&query)
+        let res = sqlx::query(REAP_IDLE_AGENTS_SQL)
             .bind(idle_threshold_seconds)
             .execute(&mut *tx)
             .await

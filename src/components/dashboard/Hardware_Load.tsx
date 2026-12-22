@@ -104,7 +104,7 @@ export function Hardware_Load() {
     const mem_percent = (profile.memory_used / profile.memory_total) * 100;
 
     return (
-        <div className="p-6 border border-zinc-800 rounded-3xl bg-zinc-950 shadow-2xl relative overflow-hidden group">
+        <div className="p-6 border border-zinc-800 rounded-xl bg-zinc-950 relative overflow-hidden group">
             <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 to-transparent pointer-events-none" />
             
             <div className="flex items-center justify-between mb-6 relative z-10">

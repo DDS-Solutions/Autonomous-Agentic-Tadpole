@@ -68,7 +68,9 @@ impl Default for SecurityMonitor {
 
 impl SecurityMonitor {
     pub fn new() -> Self {
-        let mut sys = System::new_all();
+        let mut sys = System::new_all()
+            .or_else(|_| System::new())
+            .expect("sysinfo::System initialization failed on host OS");
         sys.refresh_all();
         Self {
             sys: Arc::new(RwLock::new(sys)),

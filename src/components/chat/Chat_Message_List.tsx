@@ -128,7 +128,7 @@ const Chat_Message_Item = React.memo<Chat_Message_Item_Props>(({ msg, onRevert }
             >
                 {msg.parts && msg.parts.length > 0 ? (
                     msg.parts.map((part, idx) => (
-                        <div key={`${msg.id}-part-${idx}`} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
+                        <div key={`${msg.id}-part-${idx}`} className="">
                             {part.type === 'text' && (
                                 <span className="opacity-90">{part.content}</span>
                             )}

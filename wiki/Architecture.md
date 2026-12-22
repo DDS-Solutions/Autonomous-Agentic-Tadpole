@@ -115,7 +115,7 @@ AgentRunner::run()
   │
   ├── 1. socratic.rs      Auto-inject 0-turn Socratic Context Contract (Scope, Threshold, Mode, Failure Policies)
   ├── 2. context.rs       Build prompt context (memory, skills, identity)
-  ├── 3. intelligence.rs  Resolve knowledge graph + blast-radius
+  ├── 3. intelligence/    Resolve knowledge graph + blast-radius (5 modules)
   ├── 4. provider.rs      Select LLM provider (Ollama, OpenAI, Anthropic, etc.)
   ├── 5. synthesis/       Generate response via LLM (budget, tools, repo_map, context, prompt)
   ├── 6. tools/mod.rs     Execute tool calls (MCP, Python, WASM, Docker)
@@ -142,7 +142,7 @@ The `crates/tadpole-intelligence` workspace crate (re-exported via `server-rs/sr
 
 ## Security Architecture
 
-See the full [Security Model](Security-Model) page. Key elements:
+See the full [Security Model](Security-Model.md) page. Key elements:
 
 | Component | Implementation |
 |-----------|----------------|

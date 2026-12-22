@@ -88,18 +88,18 @@ pub(super) async fn write_snapshot(
     git_path: Option<&Path>,
 ) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
-    for table in [
-        "flow_memberships",
-        "flow_snapshots",
-        "flows",
-        "community_summaries",
-        "communities",
-        "risk_index",
-        "edges",
-        "nodes",
-        "metadata",
+    for stmt in [
+        "DELETE FROM flow_memberships",
+        "DELETE FROM flow_snapshots",
+        "DELETE FROM flows",
+        "DELETE FROM community_summaries",
+        "DELETE FROM communities",
+        "DELETE FROM risk_index",
+        "DELETE FROM edges",
+        "DELETE FROM nodes",
+        "DELETE FROM metadata",
     ] {
-        sqlx::query(&format!("DELETE FROM {table}"))
+        sqlx::query(stmt)
             .execute(&mut *tx)
             .await?;
     }

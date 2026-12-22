@@ -28,7 +28,7 @@ export const Connection_Banner: React.FC<Connection_Banner_Props> = ({ state }) 
     return (
         <div 
             data-testid="connection-banner"
-            className={`absolute top-0 left-0 w-full p-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider animate-in fade-in slide-in-from-top-1 border-b ${variantStyle}`}
+            className={`absolute top-0 left-0 w-full p-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider border-b ${variantStyle}`}
             style={{ zIndex: Z_INDEX_MAP.banner }}
         >
             {state === 'error' ? (

@@ -77,7 +77,7 @@ export default function Engine_Dashboard() {
     ];
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="space-y-6">
             {/* GEO Optimization: Structured Data & Semantic Header */}
             <script type="application/ld+json">
             {JSON.stringify({
@@ -155,7 +155,7 @@ export default function Engine_Dashboard() {
                 </div>
             </div>
 
-            <div className="border border-zinc-800 rounded-3xl bg-zinc-950 relative overflow-hidden group shadow-2xl h-[500px]">
+            <div className="border border-zinc-800 rounded-xl bg-zinc-950 relative overflow-hidden group h-[500px]">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,rgba(16,185,129,0.05),transparent)] pointer-events-none" />
                 <div className="relative z-10 h-full flex flex-col items-center p-4">
                     <div className="w-full flex justify-between items-center mb-4">
@@ -185,7 +185,7 @@ export default function Engine_Dashboard() {
             <div className="h-[400px] w-full relative">
                 {is_swarm_pulse_detached ? (
                     <Fragment key="swarm-pulse-detached-state">
-                        <div className="absolute inset-0 flex items-center justify-center bg-zinc-900/20 backdrop-blur-sm border border-zinc-800 rounded-[2.5rem] overflow-hidden group">
+                        <div className="absolute inset-0 flex items-center justify-center bg-zinc-900/20 backdrop-blur-sm border border-zinc-800 rounded-xl overflow-hidden group">
                             <div className="text-center space-y-4">
                                 <div className="relative inline-block">
                                     <ExternalLink size={40} className="text-zinc-800 animate-pulse" />
@@ -197,7 +197,7 @@ export default function Engine_Dashboard() {
                                 </div>
                                 <button 
                                     onClick={toggle_swarm_pulse_detachment}
-                                    className="px-6 py-2.5 bg-zinc-100 text-black text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-white transition-all shadow-xl active:scale-95"
+                                    className="px-6 py-2.5 bg-zinc-100 text-zinc-950 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl hover:bg-white transition-all shadow-xl active:scale-95"
                                 >
                                     Recall Swarm Pulse
                                 </button>

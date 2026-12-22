@@ -109,7 +109,7 @@ export const Tooltip: React.FC<Tooltip_Props> = ({
                                 zIndex: Z_INDEX_MAP.tooltip,
                                 pointerEvents: 'none',
                             }}
-                            className="px-2.5 py-1.5 bg-zinc-900/90 backdrop-blur-md border border-zinc-500/20 rounded-lg text-[10px] font-bold text-zinc-100 uppercase tracking-widest shadow-2xl whitespace-nowrap"
+                            className="px-2.5 py-1.5 bg-zinc-900/90 backdrop-blur-md border border-zinc-500/20 rounded-lg text-[10px] font-bold text-zinc-100 uppercase tracking-widest whitespace-nowrap"
                         >
                             <div className="relative z-10">
                                 {content}

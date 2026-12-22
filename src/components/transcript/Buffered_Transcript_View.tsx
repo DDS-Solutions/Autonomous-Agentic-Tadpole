@@ -187,7 +187,7 @@ export const Buffered_Transcript_View: React.FC<Buffered_Transcript_View_Props> 
     }, [entries, debounced_filter]);
 
     return (
-        <div className={clsx("flex flex-col h-full bg-black/40 border border-zinc-800 rounded-xl overflow-hidden backdrop-blur-md", class_name)}>
+        <div className={clsx("flex flex-col h-full bg-zinc-950/40 border border-zinc-800 rounded-xl overflow-hidden backdrop-blur-md", class_name)}>
             <div className="p-3 border-b border-zinc-900 bg-zinc-950/40 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2">
                     <Terminal size={14} className="text-zinc-500" />

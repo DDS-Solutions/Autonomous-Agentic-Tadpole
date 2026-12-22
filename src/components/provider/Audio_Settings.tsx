@@ -64,7 +64,7 @@ export function Audio_Settings({
                     <div className="space-y-2">
                         <input
                             id="provider-audio-model"
-                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-green-400 focus:outline-none focus:border-green-500 font-mono"
+                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-green-400 focus:outline-none focus:border-emerald-500 font-mono"
                             placeholder={i18n.t('provider.placeholder_audio_model')}
                             list="voice-inventory-suggestions"
                             value={audio_model}

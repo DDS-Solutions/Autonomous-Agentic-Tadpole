@@ -71,7 +71,7 @@ export const Hook_Card: React.FC<Hook_Card_Props> = ({ hook, on_edit, on_delete,
 
             <div className="pt-2">
                 <div className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-2">{i18n.t('skills.preview_trigger_label')}</div>
-                <pre className="text-[10px] font-mono text-zinc-500 bg-black/40 p-2.5 rounded-lg border border-zinc-800/50 truncate">
+                <pre className="text-[10px] font-mono text-zinc-500 bg-zinc-950/40 p-2.5 rounded-lg border border-zinc-800/50 truncate">
                     {hook.content.split('\n')[0]?.substring(0, 80) || i18n.t('skills.no_preview_available')}
                 </pre>
             </div>

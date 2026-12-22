@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Provider_Config_Panel]` or `test_provider` in UI tracing.
  */
 
-import React, { useState, useReducer, useMemo } from 'react';
+import React, { useState, useReducer, useMemo, useRef } from 'react';
+import { useModalEscape } from '../hooks/use_modal_escape';
 import { Save } from 'lucide-react';
 import { Tooltip } from './ui';
 import { use_provider_store } from '../stores/provider_store';
@@ -47,6 +48,8 @@ export default function Provider_Config_Panel({ provider, on_close }: Provider_C
     const { encrypted_configs } = use_vault_store();
     const { models, add_model, edit_model, delete_model } = use_model_store();
     const has_saved_key = !!encrypted_configs[provider.id];
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(true, on_close, dialog_ref);
 
     // Models for this provider
     const provider_models = useMemo(() =>
@@ -248,17 +251,22 @@ export default function Provider_Config_Panel({ provider, on_close }: Provider_C
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+            ref={dialog_ref}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={provider.name}
+        >
             <div 
-                className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300" 
+                className="absolute inset-0 bg-zinc-950/80 backdrop-blur-md" 
                 onClick={on_close}
-                onKeyDown={(e) => { if (e.key === 'Escape') on_close(); }}
                 role="button"
                 tabIndex={-1}
                 aria-label={i18n.t('common.close_modal', { defaultValue: 'Close Modal' })}
             />
 
-            <div className="relative w-full max-w-2xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-300 max-h-[85vh]">
+            <div className="relative w-full max-w-2xl bg-zinc-900/95 backdrop-blur-md border border-zinc-800 rounded-xl flex flex-col overflow-hidden max-h-[85vh]">
                 <Identity_Header 
                     name={state.name} 
                     icon={state.icon} 

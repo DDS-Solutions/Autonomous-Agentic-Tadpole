@@ -121,7 +121,7 @@ export default function Model_Store() {
                             type="text"
                             placeholder={i18n.t('model_store.search_placeholder')}
                             aria-label={i18n.t('model_store.search_placeholder')}
-                            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-zinc-100 focus:outline-none focus:border-green-500 transition-colors"
+                            className="w-full bg-zinc-900/50 border border-zinc-800 rounded-xl pl-10 pr-4 py-3 text-zinc-100 focus:outline-none focus:border-emerald-500 transition-colors"
                             value={filter}
                             onChange={(e) => set_filter(e.target.value)}
                         />

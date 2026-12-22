@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Skill_Edit_Modal]` or `save_skill_definition` in browser logs.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
+import { useModalEscape } from '../../hooks/use_modal_escape';
 import { Code, AlertTriangle } from 'lucide-react';
 import { i18n } from '../../i18n';
 import type { Skill_Definition } from '../../stores/skill_store';
@@ -38,26 +39,35 @@ export const Skill_Edit_Modal: React.FC<Skill_Edit_Modal_Props> = ({
     is_saving,
     on_save
 }) => {
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(is_open, on_close, dialog_ref);
+
     if (!is_open) return null;
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-zinc-950 border border-zinc-800 w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh] relative overflow-hidden">
+        <div
+            ref={dialog_ref}
+            className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing_skill?.name ? i18n.t('skills.modal_edit_skill') : i18n.t('skills.modal_create_skill')}
+        >
+            <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-800 w-full max-w-2xl rounded-xl flex flex-col max-h-[90vh] relative overflow-hidden">
                 <div className="neural-grid opacity-10" />
                 <div className="p-5 border-b border-zinc-800 flex justify-between items-center shrink-0 relative z-10 bg-zinc-950/50">
                     <h2 className="text-lg font-bold text-zinc-100 flex items-center gap-2">
-                        <Code className="text-green-500" /> {editing_skill?.name ? i18n.t('skills.modal_edit_skill') : i18n.t('skills.modal_create_skill')}
+                        <Code className="text-emerald-500" /> {editing_skill?.name ? i18n.t('skills.modal_edit_skill') : i18n.t('skills.modal_create_skill')}
                     </h2>
-                    <button onClick={on_close} className="text-zinc-500 hover:text-zinc-300 p-1">✕</button>
+                    <button type="button" onClick={on_close} aria-label="Close skill editor" className="text-zinc-500 hover:text-zinc-300 p-1 rounded-lg">✕</button>
                 </div>
-                <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar relative z-10 bg-zinc-950/80">
+                <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar relative z-10 bg-zinc-950/60">
                     <div>
                         <label className="block text-[10px] text-zinc-500 font-bold mb-2 uppercase tracking-[0.1em]">{i18n.t('skills.label_skill_name')}</label>
                         <input
                             type="text"
                             value={editing_skill.name || ''}
                             onChange={e => set_editing_skill({ ...editing_skill, name: e.target.value.replace(/\s+/g, '_') })}
-                            className="w-full bg-zinc-900 border border-zinc-800 rounded p-3 text-zinc-200 font-mono text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500/50 outline-none transition-all placeholder:text-zinc-700"
+                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-zinc-200 font-mono text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-colors placeholder:text-zinc-700"
                             placeholder={i18n.t('missions.placeholder_skill_name')}
                         />
                     </div>
@@ -66,7 +76,7 @@ export const Skill_Edit_Modal: React.FC<Skill_Edit_Modal_Props> = ({
                         <textarea
                             value={editing_skill.description || ''}
                             onChange={e => set_editing_skill({ ...editing_skill, description: e.target.value })}
-                            className="w-full bg-zinc-900 border border-zinc-800 rounded p-3 text-zinc-300 focus:border-green-500 focus:ring-1 focus:ring-green-500/50 outline-none transition-all resize-y min-h-[80px] text-sm placeholder:text-zinc-700"
+                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-zinc-300 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-colors resize-y min-h-[80px] text-sm placeholder:text-zinc-700"
                             placeholder={i18n.t('missions.placeholder_skill_desc')}
                         />
                     </div>
@@ -76,10 +86,10 @@ export const Skill_Edit_Modal: React.FC<Skill_Edit_Modal_Props> = ({
                             type="text"
                             value={editing_skill.execution_command || ''}
                             onChange={e => set_editing_skill({ ...editing_skill, execution_command: e.target.value })}
-                            className="w-full bg-zinc-900 border border-zinc-800 rounded p-3 text-emerald-400 font-mono text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500/50 outline-none transition-all placeholder:text-zinc-700"
+                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-emerald-400 font-mono text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-colors placeholder:text-zinc-700"
                             placeholder={i18n.t('missions.placeholder_exec_cmd')}
                         />
-                        <p className="mt-1.5 text-[9px] text-zinc-600 font-mono leading-relaxed">{i18n.t('skills.hint_exec_cmd')}</p>
+                        <p className="mt-1.5 text-[10px] text-zinc-500 font-mono leading-relaxed">{i18n.t('skills.hint_exec_cmd')}</p>
                     </div>
                     <div>
                         <label className="flex items-center justify-between text-[10px] text-zinc-500 font-bold mb-2 uppercase tracking-[0.1em]">
@@ -99,7 +109,7 @@ export const Skill_Edit_Modal: React.FC<Skill_Edit_Modal_Props> = ({
                                     set_schema_error("Invalid JSON");
                                 }
                             }}
-                            className={`w-full bg-zinc-900 border rounded p-3 font-mono text-xs focus:ring-1 outline-none transition-all resize-y min-h-[150px] custom-scrollbar ${schema_error ? 'border-red-500/50 text-red-400 focus:border-red-500 focus:ring-red-500/50' : 'border-zinc-800 text-zinc-300 focus:border-green-500 focus:ring-green-500/50'}`}
+                            className={`w-full bg-zinc-900 border rounded p-3 font-mono text-xs focus:ring-1 outline-none transition-all resize-y min-h-[150px] custom-scrollbar ${schema_error ? 'border-red-500/50 text-red-400 focus:border-red-500 focus:ring-red-500/50' : 'border-zinc-800 text-zinc-300 focus:border-emerald-500 focus:ring-emerald-500/50'}`}
                             spellCheck="false"
                         />
                     </div>

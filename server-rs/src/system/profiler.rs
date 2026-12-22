@@ -36,7 +36,9 @@ impl Default for HardwareProfiler {
 
 impl HardwareProfiler {
     pub fn new() -> Self {
-        let mut sys = System::new_all();
+        let mut sys = System::new_all()
+            .or_else(|_| System::new())
+            .expect("sysinfo::System initialization failed on host OS");
         // pre-warm
         sys.refresh_all();
         Self {
@@ -59,7 +61,7 @@ impl HardwareProfiler {
 
         let cpus = sys.cpus();
         let cpu_usage = if !cpus.is_empty() {
-            let total_usage: f32 = cpus.iter().map(|c| c.cpu_usage()).sum();
+            let total_usage: f32 = cpus.iter().map(|c| c.usage()).sum();
             total_usage / (cpus.len() as f32)
         } else {
             0.0

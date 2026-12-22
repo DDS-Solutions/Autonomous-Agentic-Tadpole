@@ -60,15 +60,15 @@ export function Sidebar({ nav_item_class }: SidebarProps) {
         { to: '/oversight', icon: Shield, label: 'layout.sidebar.oversight_nav', tooltip: 'layout.sidebar.oversight_tooltip', focus_core: true },
         { to: '/agents', icon: Users, label: 'layout.nav.agents', tooltip: 'layout.nav.agents_tooltip', focus_core: true },
         { to: '/models', icon: Cpu, label: 'layout.nav.providers', tooltip: 'layout.nav.providers_tooltip', focus_core: true },
-        { divider: true, label: 'Governance', expert_only: true },
+        { divider: true, label: 'layout.sidebar.section_governance', expert_only: true },
         { to: '/org-chart', icon: Users, label: 'layout.sidebar.hierarchy_nav', tooltip: 'layout.sidebar.hierarchy_tooltip' },
-        { to: '/governance', icon: Shield, label: 'Governance', tooltip: 'Sovereign State Manifest & Swarm Health' },
+        { to: '/governance', icon: Shield, label: 'layout.sidebar.nav_governance', tooltip: 'layout.sidebar.governance_tooltip' },
         { to: '/scheduled-jobs', icon: Clock, label: 'layout.sidebar.scheduled_jobs_nav', tooltip: 'layout.sidebar.scheduled_jobs_tooltip' },
         { to: '/security', icon: Shield, label: 'layout.sidebar.security_nav', tooltip: 'layout.sidebar.security_tooltip' },
-        { divider: true, label: 'Workspace', expert_only: true },
+        { divider: true, label: 'layout.sidebar.section_workspace', expert_only: true },
         { to: '/standups', icon: Mic, label: 'layout.nav.voice_interface', tooltip: 'layout.nav.voice_interface_standups' },
         { to: '/workspaces', icon: FolderOpen, label: 'layout.nav.workspaces', tooltip: 'layout.nav.file_system_workspaces' },
-        { divider: true, label: 'Infrastructure', expert_only: true },
+        { divider: true, label: 'layout.sidebar.section_infrastructure', expert_only: true },
         { to: '/infra/model-store', icon: Store, label: 'layout.nav.model_store', tooltip: 'layout.nav.model_store_tooltip' },
         { to: '/store', icon: ShoppingBag, label: 'layout.nav.template_store', tooltip: 'layout.nav.template_store_tooltip' },
         { to: '/skills', icon: Settings, label: 'layout.nav.skills', tooltip: 'layout.nav.skills_tooltip' },
@@ -101,8 +101,8 @@ export function Sidebar({ nav_item_class }: SidebarProps) {
                         return (
                             <div key={`divider-${index}`} className="pt-3 pb-1 border-t border-zinc-900 mx-2 mt-1">
                                 {item.label && (
-                                    <span className="hidden lg:block text-[9px] font-mono font-bold uppercase tracking-widest text-zinc-600 px-1">
-                                        {item.label}
+                                    <span className="hidden lg:block text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500 px-1">
+                                        {i18n.t(item.label)}
                                     </span>
                                 )}
                             </div>
@@ -176,8 +176,8 @@ export function Sidebar({ nav_item_class }: SidebarProps) {
                     <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/10 hover:border-emerald-500/30 transition-all group cursor-default">
                         <Shield className="w-5 h-5 text-emerald-500 group-hover:animate-pulse" />
                         <div className="flex flex-col">
-                            <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-widest leading-none">{i18n.t('layout.sidebar.node_certified')}</span>
-                            <span className="text-[8px] text-zinc-500 font-mono mt-1">{i18n.t('layout.sidebar.node_version')}</span>
+                            <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest leading-none">{i18n.t('layout.sidebar.node_certified')}</span>
+                            <span className="text-[10px] text-zinc-500 font-mono mt-1">{i18n.t('layout.sidebar.node_version')}</span>
                         </div>
                     </div>
                 </Tooltip>
@@ -186,7 +186,7 @@ export function Sidebar({ nav_item_class }: SidebarProps) {
             <div className="p-4 border-t border-zinc-800">
                 <Tooltip content={i18n.t('layout.sidebar.settings_tooltip')} position="right">
                     <NavLink to="/settings" className={({ isActive: is_active }) => clsx(
-                        "flex items-center gap-3 p-2 rounded-md font-medium cursor-pointer transition-all duration-200 text-sm justify-center lg:justify-start",
+                        "flex items-center gap-3 p-2 rounded-lg font-medium cursor-pointer transition-colors duration-200 text-sm justify-center lg:justify-start",
                         is_active ? "bg-zinc-800 text-zinc-100 border border-zinc-700/50" : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
                     )}>
                         <Settings size={18} />

@@ -152,7 +152,7 @@ export const Node_Header: React.FC<Node_Header_Props> = ({
             <div className="flex items-center gap-2 shrink-0">
                 <div className="flex flex-col items-end gap-1">
                     {is_active && (
-                        <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-400 uppercase tracking-widest animate-in fade-in zoom-in-95">
+                        <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-400 uppercase tracking-widest">
                             <Zap size={8} fill="currentColor" /> {i18n.t('agent_card.badge_active')}
                         </div>
                     )}

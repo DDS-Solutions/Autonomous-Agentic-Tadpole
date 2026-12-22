@@ -20,6 +20,7 @@ import { use_agent_store } from '../stores/agent_store';
 import type { Agent, Department } from '../types';
 import AgentConfigPanel from '../components/AgentConfigPanel';
 import { use_role_store } from '../stores/role_store';
+import { use_notification_store } from '../stores/notification_store';
 import { get_settings } from '../stores/settings_store';
 import { resolve_provider, get_active_model_name } from '../utils/model_utils';
 
@@ -84,7 +85,12 @@ export default function Agent_Manager() {
 
     const handle_add_new_click = () => {
         if (agents.length >= 25) {
-            alert(i18n.t('agent_manager.error_limit_reached'));
+            use_notification_store.getState().add_notification({
+                severity: 'warning',
+                title: 'Fleet Limit Reached',
+                message: i18n.t('agent_manager.error_limit_reached'),
+                persistent: false,
+            });
             return;
         }
 
@@ -213,7 +219,7 @@ export default function Agent_Manager() {
                         >
                             <Users size={12} />
                             User Sector
-                            <span className={`px-1 rounded ${active_tab === 'user' ? 'bg-black/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
+                            <span className={`px-1 rounded ${active_tab === 'user' ? 'bg-zinc-950/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
                                 {agents.filter(a => a.category === 'user').length}
                             </span>
                         </button>
@@ -226,7 +232,7 @@ export default function Agent_Manager() {
                         >
                             <Cpu size={12} />
                             AI Swarm
-                            <span className={`px-1 rounded ${active_tab === 'ai' ? 'bg-black/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
+                            <span className={`px-1 rounded ${active_tab === 'ai' ? 'bg-zinc-950/20 text-white' : 'bg-zinc-800 text-zinc-600'}`}>
                                 {agents.filter(a => a.category === 'ai' || a.metadata?.has_participated_in_swarm === true).length}
                             </span>
                         </button>
@@ -242,7 +248,7 @@ export default function Agent_Manager() {
                                         <select
                                             value={filter_role}
                                             onChange={(e) => set_filter_role(e.target.value)}
-                                            className="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-lg pl-9 pr-8 py-2 appearance-none focus:outline-none focus:border-green-500/50 cursor-pointer uppercase font-bold tracking-wider"
+                                            className="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-lg pl-9 pr-8 py-2 appearance-none focus:outline-none focus:border-emerald-500/50 cursor-pointer uppercase font-bold tracking-wider"
                                         >
                                             <option value="all">{i18n.t('agent_manager.filter_all')}</option>
                                     {filter_roles.map(role => (
@@ -265,7 +271,7 @@ export default function Agent_Manager() {
                                     placeholder={i18n.t('agent_manager.search_placeholder')}
                                     value={search_query}
                                     onChange={(e) => set_search_query(e.target.value)}
-                                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-lg pl-9 pr-3 py-2 w-64 focus:outline-none focus:border-green-500/50 transition-colors placeholder:text-zinc-600"
+                                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-lg pl-9 pr-3 py-2 w-64 focus:outline-none focus:border-emerald-500/50 transition-colors placeholder:text-zinc-600"
                                     aria-label={i18n.t('agent_manager.aria_search_agents')}
                                 />
                             </div>

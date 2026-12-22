@@ -100,7 +100,7 @@ export const Chat_Header = React.memo<Chat_Header_Props>(({
         >
             <div className="flex items-center gap-3">
                 {!is_detached && <GripVertical size={14} className="text-zinc-700" />}
-                <div className="relative bg-zinc-100 p-1.5 rounded-md text-black shadow-lg">
+                <div className="relative bg-zinc-100 p-1.5 rounded-md text-zinc-950 shadow-lg">
                     <Zap size={14} className="fill-current" />
                 </div>
                 <div>

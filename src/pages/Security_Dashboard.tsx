@@ -237,8 +237,8 @@ export default function Security_Dashboard() {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Audit Trail */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl flex flex-col h-[400px]">
-                    <div className="p-4 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
+                <div className="sovereign-panel flex flex-col h-[400px]">
+                    <div className="p-4 border-b border-zinc-800 bg-zinc-950/40 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <History className="w-4 h-4 text-emerald-400" />
                             <h2 className="font-semibold text-zinc-100">{i18n.t('security.audit_trail_title')}</h2>
@@ -251,7 +251,7 @@ export default function Security_Dashboard() {
                     </div>
                     <div className="overflow-auto flex-1">
                         <table className="w-full text-left text-xs">
-                            <thead className="bg-black/20 text-zinc-500 sticky top-0 z-10">
+                            <thead className="bg-zinc-950/20 text-zinc-500 sticky top-0 z-10">
                                 <tr>
                                     <th className="p-3 font-medium border-b border-zinc-800">{i18n.t('security.th_decided')}</th>
                                     <th className="p-3 font-medium border-b border-zinc-800">{i18n.t('security.th_agent')}</th>
@@ -296,8 +296,8 @@ export default function Security_Dashboard() {
                 </div>
 
                 {/* Agent Health Monitoring */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl flex flex-col h-[400px]">
-                    <div className="p-4 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
+                <div className="sovereign-panel flex flex-col h-[400px]">
+                    <div className="p-4 border-b border-zinc-800 bg-zinc-950/40 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Activity className="w-4 h-4 text-amber-400" />
                             <h2 className="font-semibold text-zinc-100">{i18n.t('security.swarm_health_monitor')}</h2>
@@ -335,8 +335,8 @@ export default function Security_Dashboard() {
             </div>
 
             {/* Periodic Resource Quotas (BudgetGuard) */}
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl flex flex-col overflow-hidden">
-                <div className="p-4 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
+            <div className="sovereign-panel flex flex-col">
+                <div className="p-4 border-b border-zinc-800 bg-zinc-950/40 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <DollarSign className="w-4 h-4 text-green-400" />
                         <h2 className="font-semibold text-zinc-100">{i18n.t('security.resource_quotas')}</h2>

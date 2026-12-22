@@ -61,8 +61,8 @@ export const Job_Form_Manager: React.FC<job_form_manager_props> = ({
     }, [set_job_config]);
 
     return (
-        <div className="bg-zinc-900 border border-green-500/30 rounded-xl p-6 shadow-2xl max-h-[85vh] overflow-y-auto custom-scrollbar">
-            <div className="flex justify-between items-center mb-4 sticky top-0 bg-zinc-900 z-10 pb-2">
+        <div className="sovereign-panel border-emerald-500/30 p-6 max-h-[85vh] overflow-y-auto custom-scrollbar">
+            <div className="flex justify-between items-center mb-4 sticky top-0 bg-zinc-950/85 backdrop-blur-md z-10 pb-2">
                 <h2 className="text-lg font-bold text-green-400 font-mono uppercase">
                     {editing_job_id ? i18n.t('scheduled_jobs.modify_config') : i18n.t('scheduled_jobs.configure_new')}
                 </h2>
@@ -297,7 +297,7 @@ interface job_history_view_props {
 export const Job_History_View: React.FC<job_history_view_props> = ({ job, runs }) => {
     return (
         <div className="p-6 ml-12 border-l-2 border-zinc-800 my-4 space-y-4">
-            <div className="bg-black/20 rounded p-4 font-mono text-xs text-zinc-400 border border-zinc-900/50">
+            <div className="bg-zinc-950/20 rounded p-4 font-mono text-xs text-zinc-400 border border-zinc-900/50">
                 <span className="text-zinc-600 block mb-2 uppercase tracking-widest text-[9px]">{i18n.t('scheduled_jobs.mission_prompt')}</span>
                 {job.prompt || i18n.t('common.no_data')}
             </div>

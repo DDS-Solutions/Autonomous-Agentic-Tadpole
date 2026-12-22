@@ -102,7 +102,7 @@ export function Protocol_Section({
                     <select
                         value={protocol}
                         onChange={(e) => on_change('protocol', e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-200 focus:outline-none focus:border-green-500/40 font-mono cursor-pointer appearance-none"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-200 focus:outline-none focus:border-emerald-500/40 font-mono cursor-pointer appearance-none"
                         aria-label={i18n.t('provider.field_protocol_label')}
                     >
                         {PROTOCOL_OPTIONS.map(opt => (
@@ -163,7 +163,7 @@ export function Protocol_Section({
                     className={`w-full bg-zinc-950 border rounded-xl px-4 py-3 text-[11px] focus:outline-none h-24 font-mono resize-none custom-scrollbar ${
                         !headers_valid 
                             ? 'border-red-500/50 focus:border-red-500 text-red-400' 
-                            : 'border-zinc-800 focus:border-green-500/40 text-zinc-400'
+                            : 'border-zinc-800 focus:border-emerald-500/40 text-zinc-400'
                     }`}
                     placeholder={i18n.t('provider.placeholder_headers')}
                     aria-label={i18n.t('provider.field_headers_label')}

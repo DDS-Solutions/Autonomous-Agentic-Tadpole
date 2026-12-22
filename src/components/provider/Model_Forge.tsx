@@ -95,11 +95,11 @@ export function Model_Forge({
 
             <div className="bg-zinc-950/50 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-800/50">
                 {is_forge_adding && (
-                    <div className="p-4 bg-green-500/5 space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div className="p-4 bg-green-500/5 space-y-4">
                         <div className="flex gap-3">
                             <input
                                 id="forge-model-name"
-                                className="bg-zinc-950 border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 flex-1 focus:outline-none focus:border-green-500 font-mono"
+                                className="bg-zinc-950 border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 flex-1 focus:outline-none focus:border-emerald-500 font-mono"
                                 placeholder={i18n.t('provider.placeholder_forge_model')}
                                 autoFocus
                                 list="model-inventory-suggestions"
@@ -137,7 +137,7 @@ export function Model_Forge({
                         {is_forge_custom_modality && (
                             <input
                                 id="forge-custom-modality"
-                                className="bg-zinc-950 border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-green-500 font-mono"
+                                className="bg-zinc-950 border border-green-500/30 rounded-lg px-3 py-1.5 text-xs text-zinc-100 w-full focus:outline-none focus:border-emerald-500 font-mono"
                                 placeholder={i18n.t('provider.placeholder_custom_modality')}
                                 value={forge_custom_modality}
                                 onChange={e => set_forge_custom_modality(e.target.value)}
@@ -157,7 +157,7 @@ export function Model_Forge({
                                     type="number"
                                     min="0"
                                     step="1"
-                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-green-500/40 outline-none"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-emerald-500/40 outline-none"
                                     value={forge_new_model.rpm}
                                     onChange={e => set_forge_new_model({ ...forge_new_model, rpm: Math.max(1, e.target.valueAsNumber || 1) })}
                                     aria-label={i18n.t('provider.field_rpm_label')}
@@ -174,7 +174,7 @@ export function Model_Forge({
                                     type="number"
                                     min="0"
                                     step="1"
-                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-green-500/40 outline-none"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-emerald-500/40 outline-none"
                                     value={forge_new_model.tpm}
                                     onChange={e => set_forge_new_model({ ...forge_new_model, tpm: Math.max(1, e.target.valueAsNumber || 1) })}
                                     aria-label={i18n.t('provider.field_tpm_label')}
@@ -186,7 +186,7 @@ export function Model_Forge({
                                     type="number"
                                     min="0"
                                     step="1"
-                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-green-500/40 outline-none"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-emerald-500/40 outline-none"
                                     value={forge_new_model.rpd}
                                     onChange={e => set_forge_new_model({ ...forge_new_model, rpd: Math.max(1, e.target.valueAsNumber || 1) })}
                                     aria-label={i18n.t('provider.field_rpd_label')}
@@ -198,7 +198,7 @@ export function Model_Forge({
                                     type="number"
                                     min="0"
                                     step="1"
-                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-green-500/40 outline-none"
+                                    className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-300 font-mono focus:border-emerald-500/40 outline-none"
                                     value={forge_new_model.tpd}
                                     onChange={e => set_forge_new_model({ ...forge_new_model, tpd: Math.max(1, e.target.valueAsNumber || 1) })}
                                     aria-label={i18n.t('provider.field_tpd_label')}
@@ -207,12 +207,12 @@ export function Model_Forge({
                         </div>
                         <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800/50">
                             <Tooltip content={i18n.t('provider.commit_node_tooltip')} position="bottom">
-                                <button onClick={handle_forge_add} className="p-1.5 bg-green-500/20 text-green-400 rounded hover:bg-green-500/30 transition-colors">
+                                <button type="button" onClick={handle_forge_add} aria-label={i18n.t('provider.commit_node_tooltip')} className="p-1.5 bg-emerald-500/20 text-emerald-400 rounded-lg hover:bg-emerald-500/30 transition-colors">
                                     <Check size={16} />
                                 </button>
                             </Tooltip>
                             <Tooltip content={i18n.t('provider.cancel_node_tooltip')} position="bottom">
-                                <button onClick={() => set_is_forge_adding(false)} className="p-1.5 bg-zinc-800 text-zinc-500 rounded hover:bg-zinc-700 transition-colors">
+                                <button type="button" onClick={() => set_is_forge_adding(false)} aria-label={i18n.t('provider.cancel_node_tooltip')} className="p-1.5 bg-zinc-800 text-zinc-500 rounded-lg hover:bg-zinc-700 transition-colors">
                                     <X size={16} />
                                 </button>
                             </Tooltip>

@@ -111,7 +111,7 @@ export function Auth_Section({
                 {children}
 
                 {error_message && test_result === 'failed' && (
-                    <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-[10px] text-red-400 font-mono animate-in slide-in-from-top-2">
+                    <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-[10px] text-red-400 font-mono">
                         <div className="flex items-center gap-2 mb-1">
                             <AlertTriangle size={12} />
                             <span className="font-bold uppercase tracking-wider text-red-500/80">{i18n.t('provider.handshake_failed_title')}</span>
@@ -121,7 +121,7 @@ export function Auth_Section({
                 )}
 
                 {test_result === 'success' && test_message && (
-                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-[10px] text-emerald-400 font-mono animate-in slide-in-from-top-2">
+                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-[10px] text-emerald-400 font-mono">
                         <div className="flex items-center gap-2 mb-1">
                             <ShieldCheck size={12} />
                             <span className="font-bold uppercase tracking-wider text-emerald-500/80">{i18n.t('provider.handshake_success_title')}</span>

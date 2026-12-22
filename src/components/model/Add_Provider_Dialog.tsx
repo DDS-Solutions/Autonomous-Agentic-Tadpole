@@ -32,7 +32,7 @@ export function Add_Provider_Dialog({
     error
 }: Add_Provider_Dialog_Props) {
     return (
-        <div className="p-5 bg-zinc-900 border border-emerald-500/30 rounded-2xl flex flex-col space-y-4 animate-in fade-in zoom-in-95 shadow-xl shadow-emerald-500/5">
+        <div className="p-5 bg-zinc-900 border border-emerald-500/30 rounded-2xl flex flex-col space-y-4 shadow-xl shadow-emerald-500/5">
             <label htmlFor="new-provider-name" className="sr-only">{i18n.t('model_manager.add_provider.placeholder_name')}</label>
             <input
                 id="new-provider-name"

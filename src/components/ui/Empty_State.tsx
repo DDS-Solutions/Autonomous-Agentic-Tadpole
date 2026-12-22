@@ -55,7 +55,7 @@ export const Empty_State: React.FC<EmptyStateProps> = ({
 }) => {
     if (variant === 'dashed') {
         return (
-            <div className={`col-span-full flex flex-col items-center justify-center py-16 px-6 border border-dashed border-zinc-800 rounded-3xl text-zinc-600 gap-4 bg-zinc-950/20 animate-in fade-in zoom-in-95 duration-500 ${class_name}`}>
+            <div className={`col-span-full flex flex-col items-center justify-center py-16 px-6 border border-dashed border-zinc-800 rounded-xl text-zinc-600 gap-4 bg-zinc-950/20 duration-500 ${class_name}`}>
                 {icon && (
                     <div className="p-4 bg-zinc-900 rounded-full border border-zinc-800/50 mb-2 opacity-50">
                         {typeof icon === 'string' ? <span role="img" aria-label="icon">{icon}</span> : icon}
@@ -75,7 +75,7 @@ export const Empty_State: React.FC<EmptyStateProps> = ({
     }
 
     return (
-        <div className={`flex flex-col items-center justify-center py-12 px-6 text-center animate-in fade-in duration-500 ${class_name}`}>
+        <div className={`flex flex-col items-center justify-center py-12 px-6 text-center duration-500 ${class_name}`}>
             <div className="text-4xl mb-4 opacity-50 grayscale hover:grayscale-0 transition-all duration-500 transform hover:scale-110">
                 {typeof icon === 'string' ? (
                     <span role="img" aria-label="icon">{icon}</span>

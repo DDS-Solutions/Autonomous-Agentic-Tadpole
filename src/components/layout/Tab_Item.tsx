@@ -88,9 +88,11 @@ export const Tab_Item = React.memo(({ tab, is_active }: Tab_Item_Props) => {
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all">
                 <Tooltip content={tab.is_detached ? "Re-attach Tab" : "Detach to New Window"} position="top">
                     <button
+                        type="button"
                         onClick={handle_detach}
+                        aria-label={tab.is_detached ? 'Reattach tab' : 'Detach tab'}
                         className={clsx(
-                            "p-0.5 rounded-md hover:bg-zinc-800 transition-all",
+                            "p-0.5 rounded-md hover:bg-zinc-800 transition-colors",
                             is_active ? "text-zinc-500 hover:text-zinc-200" : "text-zinc-700 hover:text-zinc-400"
                         )}
                     >
@@ -99,9 +101,11 @@ export const Tab_Item = React.memo(({ tab, is_active }: Tab_Item_Props) => {
                 </Tooltip>
 
                 <button
+                    type="button"
                     onClick={handle_close}
+                    aria-label="Close tab"
                     className={clsx(
-                        "p-0.5 rounded-md hover:bg-zinc-800 transition-all",
+                        "p-0.5 rounded-md hover:bg-zinc-800 transition-colors",
                         is_active ? "text-zinc-500 hover:text-zinc-200" : "text-zinc-700 hover:text-zinc-400"
                     )}
                 >

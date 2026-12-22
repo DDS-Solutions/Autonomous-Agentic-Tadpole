@@ -21,7 +21,7 @@
 | Invariant gates | Vitest (`npm run test:invariants`) | `tests/invariants/` |
 | WASM Codec | `cargo test` / `npm run test:wasm` | `crates/wasm-codec/` |
 | React unit | Vitest (`npm test`) | `src/**/*.test.ts(x)` |
-| Python unit | pytest | `tests/unit/` |
+| Python unit | unittest (`npm run test:py`) | `tests/unit/` |
 | React E2E | Playwright | `tests/e2e/` |
 | Type safety | `tsc --noEmit` | `npm run typecheck:ts7` |
 
@@ -101,14 +101,12 @@ mod tests {
 ## Python Tests
 
 ```bash
-# Run all unit tests
-python -m pytest tests/unit/ -v
+# Run all unit tests (canonical npm script)
+npm run test:py
+# equivalent: python -m unittest discover -s tests/unit
 
 # Run a specific test file
-python -m pytest tests/unit/test_backup_integrity.py -v
-
-# With coverage
-python -m pytest tests/unit/ --cov=execution --cov-report=term-missing
+python -m unittest tests/unit/test_backup_integrity.py -v
 ```
 
 ### Python Test Modules
@@ -148,17 +146,17 @@ npm run test:invariants
 
 | Invariant Suite | Invariants Enforced |
 |-----------------|---------------------|
-| `agent_lifecycle.test.ts` | State machine transitions, atomic claiming |
-| `audit_merkle.test.ts` | Tamper detection, hash chain continuity |
-| `auth_boundary.test.ts` | Unauthenticated rejection, WebSocket subprotocol |
-| `boot_gate.test.ts` | Boot-gate barrier before ready signal |
-| `budget_metering.test.ts` | Token cost floor, reservation/commit |
-| `config_defaults.test.ts` | Safe default isolation, strict type coercion |
-| `error_sanitization.test.ts` | Truncation (2048), HTML-escaping, secret redacting |
-| `path_traversal.test.ts` | Base directory confinement, symlink resolution |
-| `retries_occ.test.ts` | Optimistic concurrency control retry guarantees |
-| `rpc_envelope.test.ts` | RPC error format, RFC 9457 problem details |
-| `sidecar_lifecycle.test.ts` | Process supervisory, clean SIGTERM/SIGINT teardown |
+| `inv_001_oversight.test.ts` | Oversight decision boundary (`approved` \| `rejected`) & network failure state safety |
+| `inv_002_vault_pbkdf2.test.ts` | Vault PBKDF2 `>= 600,000` iterations, non-extractable keys, and legacy 100k decrypt fallback |
+| `inv_003_telemetry_scrub.test.ts` | Telemetry secret redaction synchronized 1:1 with `.gitleaks.toml` |
+| `inv_004_ws_cooldown.test.ts` | WebSocket reconnect backoff floor (`>= 2000ms`), ceiling, and retry circuit breaker bounds |
+| `inv_005_openui_depth.test.ts` | OpenUI recursion depth ceiling (`MAX_RENDER_DEPTH = 10`) |
+| `inv_006_csp_grammar.test.ts` | Tauri & Vite CSP grammar, `wasm-unsafe-eval`, HuggingFace `connect-src`, no RFC 1918 wildcards |
+| `inv_007_release_gate_coverage.test.ts` | P0/P1/P2 release gate enforcement in `execution/verify_all.py` |
+| `inv_008_ci_matrix.test.ts` | CI workflow path governance and `ci-gate` non-skipping enforcement |
+| `inv_nexus_001_dual_pass.test.ts` | Dual-Pass Nexus Protocol invariant enforcement |
+| `inv_sec_001_settings_persist.test.ts` | `settings_store.ts` partialize invariant — blanks `tadpole_os_api_key` in persisted snapshots |
+| `inv_sec_002_session_storage.test.ts` | Prohibits `sessionStorage.setItem`/`getItem` across production `src/` |
 
 ---
 

@@ -106,7 +106,7 @@ export const Chat_Scope_Selector = React.memo<Chat_Scope_Selector_Props>(({
                                     initial={{ opacity: 0, y: -10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -10 }}
-                                    className="absolute left-0 top-full mt-1 w-full min-w-[160px] bg-[color:var(--color-surface)] border border-[color:var(--color-border)] rounded-lg shadow-2xl z-20 py-1 overflow-y-auto max-h-64 custom-scrollbar backdrop-blur-xl"
+                                    className="absolute left-0 top-full mt-1 w-full min-w-[160px] bg-[color:var(--color-surface)] border border-[color:var(--color-border)] rounded-lg z-20 py-1 overflow-y-auto max-h-64 custom-scrollbar backdrop-blur-xl"
                                 >
                                     {(sorted_agents || []).map((agent: Agent) => (
                                         <button
@@ -160,7 +160,7 @@ export const Chat_Scope_Selector = React.memo<Chat_Scope_Selector_Props>(({
                                     initial={{ opacity: 0, y: -10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -10 }}
-                                    className="absolute right-0 top-full mt-1 w-full min-w-[160px] bg-[color:var(--color-surface)] border border-[color:var(--color-border)] rounded-lg shadow-2xl z-20 py-1 overflow-y-auto max-h-64 custom-scrollbar backdrop-blur-xl"
+                                    className="absolute right-0 top-full mt-1 w-full min-w-[160px] bg-[color:var(--color-surface)] border border-[color:var(--color-border)] rounded-lg z-20 py-1 overflow-y-auto max-h-64 custom-scrollbar backdrop-blur-xl"
                                 >
                                     {(clusters || []).map(cluster => (
                                         <button

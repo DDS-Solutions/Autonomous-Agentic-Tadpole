@@ -33,7 +33,7 @@ impl SystemService for HeartbeatService {
             let mut last_tpm = 0;
             let mut last_recruits = 0;
             let mut last_registry_json = None;
-            let mut last_ready_count = 0;
+            let mut last_registry_fingerprint = 0u64;
             loop {
                 tokio::select! {
                     _ = shutdown_rx.changed() => {
@@ -50,7 +50,7 @@ impl SystemService for HeartbeatService {
                             &mut last_tpm,
                             &mut last_recruits,
                             &mut last_registry_json,
-                            &mut last_ready_count,
+                            &mut last_registry_fingerprint,
                         ).await {
                             tracing::warn!("⚠️  [Heartbeat] Metrics collection failed: {:?}", e);
                         }
@@ -62,13 +62,51 @@ impl SystemService for HeartbeatService {
     }
 }
 
+/// Computes a deterministic fingerprint over all `(subsystem, status)` pairs so
+/// cache invalidation triggers on *any* state transition (including equal-count swaps
+/// like `A: Ready->Failed` + `B: Initializing->Ready`).
+fn compute_registry_fingerprint(
+    registry: &dashmap::DashMap<String, crate::types::SubsystemStatus>,
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut entries: Vec<(String, String)> = registry
+        .iter()
+        .map(|kv| (kv.key().clone(), format!("{:?}", kv.value())))
+        .collect();
+    entries.sort_unstable();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    entries.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn snapshot_initialization_registry(
+    registry: &dashmap::DashMap<String, crate::types::SubsystemStatus>,
+    last_registry_json: &mut Option<serde_json::Value>,
+    last_fingerprint: &mut u64,
+) -> serde_json::Value {
+    let fingerprint = compute_registry_fingerprint(registry);
+    if fingerprint == *last_fingerprint {
+        if let Some(cached) = last_registry_json.as_ref() {
+            return cached.clone();
+        }
+    }
+    let snapshot: std::collections::HashMap<String, crate::types::SubsystemStatus> = registry
+        .iter()
+        .map(|kv| (kv.key().clone(), kv.value().clone()))
+        .collect();
+    let json_val = serde_json::to_value(snapshot).unwrap_or(serde_json::Value::Null);
+    *last_fingerprint = fingerprint;
+    *last_registry_json = Some(json_val.clone());
+    json_val
+}
+
 async fn gather_and_emit_metrics(
     context: &SystemContext,
     boot_instant: std::time::Instant,
     last_tpm: &mut usize,
     last_recruits: &mut u32,
     last_registry_json: &mut Option<serde_json::Value>,
-    last_ready_count: &mut usize,
+    last_registry_fingerprint: &mut u64,
 ) -> Result<(), anyhow::Error> {
     let app_state = &context.app_state;
     
@@ -101,31 +139,12 @@ async fn gather_and_emit_metrics(
     let memory_gb = profile.memory_used as f32 / (1024.0 * 1024.0 * 1024.0);
     let total_gb = profile.memory_total as f32 / (1024.0 * 1024.0 * 1024.0);
 
-    // Optimize registry snapshot to prevent DashMap iteration lock contention (REL-02)
-    let current_ready_count = app_state
-        .resources
-        .initialization_registry
-        .iter()
-        .filter(|kv| matches!(kv.value(), crate::types::SubsystemStatus::Ready))
-        .count();
-
-    let registry_snapshot = if last_registry_json.is_some() && current_ready_count == *last_ready_count {
-        last_registry_json.clone().unwrap()
-    } else {
-        let snapshot: std::collections::HashMap<
-            String,
-            crate::types::SubsystemStatus,
-        > = app_state
-            .resources
-            .initialization_registry
-            .iter()
-            .map(|kv| (kv.key().clone(), kv.value().clone()))
-            .collect();
-        let json_val = serde_json::to_value(snapshot).unwrap_or(serde_json::Value::Null);
-        *last_ready_count = current_ready_count;
-        *last_registry_json = Some(json_val.clone());
-        json_val
-    };
+    // Fingerprint full subsystem status map so equal-count swaps never serve stale telemetry (REL-02)
+    let registry_snapshot = snapshot_initialization_registry(
+        &app_state.resources.initialization_registry,
+        last_registry_json,
+        last_registry_fingerprint,
+    );
 
     app_state.emit_event(serde_json::json!({
         "type": "engine:health",
@@ -298,6 +317,50 @@ impl SystemService for SpanWatchdogService {
             }
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::SubsystemStatus;
+    use dashmap::DashMap;
+
+    #[test]
+    fn snapshot_invalidates_on_equal_ready_count_status_swap() {
+        let registry: DashMap<String, SubsystemStatus> = DashMap::new();
+        registry.insert("A".to_string(), SubsystemStatus::Ready);
+        registry.insert("B".to_string(), SubsystemStatus::Warming(0.5));
+
+        let mut cached = None;
+        let mut fingerprint = 0u64;
+
+        let snap1 = snapshot_initialization_registry(&registry, &mut cached, &mut fingerprint);
+        assert_eq!(snap1["A"], serde_json::json!({ "status": "Ready" }));
+        assert_eq!(snap1["B"]["status"], serde_json::json!("Warming"));
+
+        // Flip A -> Failed and B -> Ready: total Ready count remains 1
+        registry.insert("A".to_string(), SubsystemStatus::Failed("boom".to_string()));
+        registry.insert("B".to_string(), SubsystemStatus::Ready);
+
+        let snap2 = snapshot_initialization_registry(&registry, &mut cached, &mut fingerprint);
+        assert_ne!(snap1, snap2, "Cache must invalidate on equal-count status swap");
+        assert_eq!(snap2["B"], serde_json::json!({ "status": "Ready" }));
+        assert_eq!(snap2["A"]["status"], serde_json::json!("Failed"));
+    }
+
+    #[test]
+    fn snapshot_handles_empty_registry_and_caches_stable_state() {
+        let registry: DashMap<String, SubsystemStatus> = DashMap::new();
+        let mut cached = None;
+        let mut fingerprint = 0u64;
+
+        let snap1 = snapshot_initialization_registry(&registry, &mut cached, &mut fingerprint);
+        assert_eq!(snap1, serde_json::json!({}));
+        let fp1 = fingerprint;
+        let snap2 = snapshot_initialization_registry(&registry, &mut cached, &mut fingerprint);
+        assert_eq!(snap1, snap2);
+        assert_eq!(fp1, fingerprint);
     }
 }
 

@@ -77,7 +77,7 @@ export const Overlord_Inbox_Bar: React.FC = React.memo(() => {
     };
 
     return (
-        <div className="flex items-center gap-2 px-3 bg-zinc-950 border-l border-zinc-800/80 h-full shrink-0 z-30">
+        <div className="flex items-center gap-2 px-3 bg-zinc-950/80 backdrop-blur-md border-l border-zinc-800/80 h-full shrink-0 z-30">
             <Tooltip content="Pending Overlord approvals (click to triage)" position="bottom">
                 <button
                     type="button"

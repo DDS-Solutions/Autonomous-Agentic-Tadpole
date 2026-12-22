@@ -17,6 +17,7 @@ import type { Model_Entry } from '../../stores/provider_store';
 import { i18n } from '../../i18n';
 import { ValidationUtils } from '../../utils/validation_utils';
 import { event_bus } from '../../services/event_bus';
+import { use_notification_store } from '../../stores/notification_store';
 
 export function useModelManager() {
     const { unlock, lock, reset_vault } = use_vault_store();
@@ -158,7 +159,13 @@ export function useModelManager() {
                 await delete_model(confirm_delete.id);
             }
         } catch (err: unknown) {
-            alert(`${i18n.t('model_manager.dialogs.change_failed')}: ${err instanceof Error ? err.message : String(err)}`);
+            const detail = err instanceof Error ? err.message : String(err);
+            use_notification_store.getState().add_notification({
+                severity: 'error',
+                title: i18n.t('model_manager.dialogs.change_failed'),
+                message: detail,
+                persistent: false,
+            });
         } finally {
             set_confirm_delete(null);
         }

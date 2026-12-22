@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Hook_Modal]` or `save_hook` in UI logs.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
+import { useModalEscape } from '../../hooks/use_modal_escape';
 import { Shield, X } from 'lucide-react';
 import { i18n } from '../../i18n';
 import type { Hook_Definition } from '../../stores/skill_store';
@@ -36,12 +37,21 @@ export const Hook_Modal: React.FC<Hook_Modal_Props> = ({
     is_saving,
     on_save
 }) => {
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(is_open, on_close, dialog_ref);
+
     if (!is_open) return null;
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <div className="bg-zinc-950 border border-zinc-800 w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl neural-border">
-                <div className="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
+        <div
+            ref={dialog_ref}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-md"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing_hook.name ? i18n.t('missions.modal_edit_hook') : i18n.t('missions.modal_register_hook')}
+        >
+            <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-800 w-full max-w-2xl rounded-xl overflow-hidden neural-border">
+                <div className="p-6 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/50">
                     <div>
                         <h3 className="text-lg font-bold text-white flex items-center gap-2">
                             <Shield className="text-emerald-500" size={20} />
@@ -49,7 +59,7 @@ export const Hook_Modal: React.FC<Hook_Modal_Props> = ({
                         </h3>
                         <p className="text-xs text-zinc-500">{i18n.t('missions.label_hook_config')}</p>
                     </div>
-                    <button onClick={on_close} className="text-zinc-500 hover:text-white">
+                    <button type="button" onClick={on_close} aria-label="Close hook modal" className="text-zinc-500 hover:text-white p-1 rounded-lg">
                         <X size={20} />
                     </button>
                 </div>

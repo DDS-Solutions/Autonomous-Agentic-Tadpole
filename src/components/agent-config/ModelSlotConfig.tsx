@@ -60,7 +60,7 @@ export function ModelSlotConfig({
         .sort((a, b) => a.name.localeCompare(b.name));
 
     return (
-        <div className="space-y-5 animate-in fade-in duration-300" key={slotKey}>
+        <div className="space-y-5" key={slotKey}>
             <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                     <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-[0.2em] flex items-center gap-1.5">

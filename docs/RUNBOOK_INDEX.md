@@ -31,17 +31,17 @@ This runbook directory guides engineers and automated agents in resolving common
 
 | Symptom | Script / Command | Description |
 |---------|------------------|-------------|
-| **Bunker unreachable** | `python execution/swarm_stress_test.py --target=bunker` | Verifies connectivity to model providers. |
-| **Agent not recruiting** | `python execution/dispatch_mission.py --debug` | Traces mission-dispatch failures. |
-| **Swarm partition** | `python execution/swarm_stress_test.py --partition` | Simulates and heals network partitioning. |
+| **Bunker / swarm load test** | `python execution/swarm_stress_test.py` | Exercises swarm concurrency and verifies connectivity to the local engine and model providers. |
+| **Agent not recruiting / mission dispatch** | `python execution/dispatch_mission.py` | Dispatches and traces a diagnostic mission through the engine. |
+| **Swarm stress simulation** | `python execution/simulate_swarm_stress.py` | Simulates multi-agent swarm load and recovery behavior. |
 | **Stale agent busy state** | `python execution/test_restoration.py` | Verifies the agent reaping cycle restores stale agents. |
 
 ## Budget & Auditing
 
 | Symptom | Script / Command | Description |
 |---------|------------------|-------------|
-| **Budget exhausted** | `python execution/quick_run.py --audit-budget` | Audits daily spent metrics against configured quotas. |
-| **Cost spike / 2PC Lock Limit** | `python execution/parity_guard.py --check=budget` | Verifies A2A 2PC budget locks and 24h rolling spend limits. |
+| **Budget & mission quick diagnostic** | `python execution/quick_run.py` | Runs quick operational diagnostic checks against the local engine and configured quotas. |
+| **Route / schema / parity drift** | `python execution/parity_guard.py` | Verifies 145 routes, OpenAPI schemas, 81 env vars, version sync, and Dual-Pass Nexus invariants. |
 | **Merkle integrity error** | `python execution/sovereign_audit.py` | Audits Merkle chain signature hashes for tampering. |
 
 ## Execution Safety & Context Optimization
@@ -53,7 +53,7 @@ This runbook directory guides engineers and automated agents in resolving common
 | **Fast Compiler Verification** | `python execution/cargo_fast_check.py` | Fast background Rust compilation check. |
 | **BM25 Lexical Search** | `GET /v1/memory/search/bm25?q=<query>` | Sub-millisecond exact keyword/symbol search (< 1ms). |
 | **Monologue Context Saturation** | `ContextManager::summarize_history()` | 2-Tier context compression (heuristic compaction & LLM summarizer). |
-| **Suspect MCP tool** | `python execution/mcp_audit.py --skill=<name>` | Scans the manifest parameter types and permissions. |
+| **Suspect MCP tool** | `python execution/mcp_audit.py` | Audits registered MCP tool manifests, parameter schemas, and permissions. |
 | **AI Context Drift** | `python execution/verify_ai_context.py` | Validates file assist notes and trace scopes. |
 | **Broken File Links** | `python execution/verify_ai_context.py --fix` | Auto-heals broken references and missing docs blocks. |
 

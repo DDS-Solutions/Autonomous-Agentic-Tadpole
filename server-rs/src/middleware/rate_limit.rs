@@ -98,7 +98,11 @@ pub async fn inject_rate_limit_headers(
         let mut res = Response::builder()
             .status(StatusCode::TOO_MANY_REQUESTS)
             .body(Body::empty())
-            .unwrap();
+            .unwrap_or_else(|_| {
+                let mut fallback = Response::new(Body::empty());
+                *fallback.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                fallback
+            });
         let headers = res.headers_mut();
         headers.insert(
             axum::http::header::RETRY_AFTER,

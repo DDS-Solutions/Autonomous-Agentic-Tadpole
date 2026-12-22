@@ -316,7 +316,7 @@ export function Live_Voice_Hub({ agent_id, theme_color, on_close }: Live_Voice_H
 
     return (
         <div
-            className="fixed bottom-6 right-6 w-80 bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded-2xl shadow-2xl overflow-hidden"
+            className="fixed bottom-6 right-6 w-80 bg-[color:var(--color-background)] border border-[color:var(--color-border)] rounded-2xl overflow-hidden"
             style={{ zIndex: Z_INDEX_MAP.toast - 1 }}
         >
             <div className="px-4 py-3 bg-[color:var(--color-surface)]/50 border-b border-[color:var(--color-border)] flex items-center justify-between">

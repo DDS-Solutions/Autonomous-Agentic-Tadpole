@@ -58,7 +58,7 @@ export const ArtifactPromotionCard: React.FC<ArtifactPromotionCardProps> = ({
         <motion.div 
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-4 p-4 rounded-xl bg-zinc-900/80 border border-zinc-700/50 backdrop-blur-md shadow-2xl overflow-hidden relative group"
+            className="mt-4 p-4 rounded-xl bg-zinc-900/80 border border-zinc-700/50 backdrop-blur-md overflow-hidden relative group"
         >
             <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-cyan-500 to-blue-500" />
             
@@ -87,7 +87,7 @@ export const ArtifactPromotionCard: React.FC<ArtifactPromotionCardProps> = ({
                 </div>
             </div>
 
-            <div className="mt-4 p-3 rounded-lg bg-black/40 border border-white/5 font-mono text-[9px] text-zinc-500 max-h-24 overflow-hidden relative">
+            <div className="mt-4 p-3 rounded-lg bg-zinc-950/40 border border-white/5 font-mono text-[9px] text-zinc-500 max-h-24 overflow-hidden relative">
                 <pre className="line-clamp-4">{content}</pre>
                 <div className="absolute bottom-0 left-0 w-full h-8 bg-gradient-to-t from-black/80 to-transparent" />
             </div>

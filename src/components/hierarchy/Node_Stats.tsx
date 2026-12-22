@@ -80,7 +80,7 @@ export const Node_Stats: React.FC<Node_Stats_Props> = ({ agent, on_skill_trigger
 
                     {is_skill_dropdown_open && createPortal(
                         <div 
-                            className="fixed mt-2 w-64 bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-[0_0_30px_rgba(0,0,0,0.5)] z-[110] overflow-hidden animate-in fade-in zoom-in-95 duration-100 max-h-80 overflow-y-auto custom-scrollbar"
+                            className="fixed mt-2 w-64 bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-[0_0_30px_rgba(0,0,0,0.5)] z-[110] overflow-hidden max-h-80 overflow-y-auto custom-scrollbar"
                             style={{ top: dropdown_pos.top, left: dropdown_pos.left }}
                         >
                             <div className="neural-grid opacity-10 pointer-events-none absolute inset-0" />

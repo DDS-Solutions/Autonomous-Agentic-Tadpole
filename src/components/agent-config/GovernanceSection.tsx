@@ -50,7 +50,7 @@ export function GovernanceSection({
     const status_color = is_breached ? '#ef4444' : (utilization > 80 ? '#f59e0b' : theme_color);
 
     return (
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8">
             {/* Header / Identity Sector */}
             <div className="space-y-1">
                 <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-[0.3em]">

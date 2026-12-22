@@ -25,7 +25,7 @@ interface Mcp_Tool_List_Props {
 export const Mcp_Tool_List: React.FC<Mcp_Tool_List_Props> = ({ tools, on_edit }) => {
     if (!tools?.length) {
         return (
-            <div className="py-20 animate-in fade-in zoom-in-95 duration-500">
+            <div className="py-20">
                 <Tw_Empty_State
                     icon={<Terminal size={32} className="text-zinc-700" />}
                     title={i18n.t('skills.mcp_empty_title')}
@@ -44,7 +44,7 @@ export const Mcp_Tool_List: React.FC<Mcp_Tool_List_Props> = ({ tools, on_edit })
     }
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {tools?.map((tool) => (
                 <Mcp_Tool_Card
                     key={tool.name}

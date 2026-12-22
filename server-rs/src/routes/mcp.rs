@@ -63,9 +63,7 @@ pub async fn execute_mcp_tool(
     Json(arguments): Json<serde_json::Value>,
 ) -> Result<impl IntoResponse, AppError> {
     let workspace_root = std::path::PathBuf::from("data/workspaces/api_debug");
-    if !workspace_root.exists() {
-        let _ = std::fs::create_dir_all(&workspace_root);
-    }
+    let _ = tokio::fs::create_dir_all(&workspace_root).await;
 
     // 1. Governance: Check Privacy Shield via shared network-capable MCP tool classifier
     if state.governance.privacy_mode.load(std::sync::atomic::Ordering::SeqCst)

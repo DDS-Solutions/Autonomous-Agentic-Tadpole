@@ -61,7 +61,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
 
     return (
         <div 
-            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-zinc-950/60 backdrop-blur-sm"
             onClick={handle_backdrop_click}
             onKeyDown={(e) => e.key === 'Escape' && on_close()}
             role="dialog"
@@ -69,7 +69,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
             aria-labelledby="import-modal-title"
             tabIndex={-1}
         >
-            <div className="bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl w-[95%] max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-xl w-[95%] max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-zinc-800 flex justify-between items-center bg-zinc-900/50 backdrop-blur-xl">
                     <div>
@@ -142,7 +142,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
                                 <input 
                                     id="import-name"
                                     autoFocus
-                                    className="w-full bg-black/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-200 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all leading-relaxed"
+                                    className="w-full bg-zinc-950/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-200 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all leading-relaxed"
                                     value={editable_data.name || ''}
                                     onChange={e => update_data({ name: e.target.value })}
                                     placeholder={i18n.t('import.placeholder_name')}
@@ -155,7 +155,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
                                     </label>
                                     <input 
                                         id="import-exec"
-                                        className="w-full bg-black/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-200 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all font-mono leading-relaxed"
+                                        className="w-full bg-zinc-950/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-200 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all font-mono leading-relaxed"
                                         value={type === 'skill' ? ((editable_data as Skill_Definition).execution_command || '') : ((editable_data as Hook_Definition).hook_type || '')}
                                         onChange={e => update_data({
                                             [type === 'skill' ? 'execution_command' : 'hook_type']: e.target.value
@@ -171,7 +171,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
                                 <label htmlFor="import-desc" className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{i18n.t('import.label_description')}</label>
                                 <textarea 
                                     id="import-desc"
-                                    className="w-full bg-black/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-300 min-h-[100px] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all leading-relaxed"
+                                    className="w-full bg-zinc-950/40 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-300 min-h-[100px] focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all leading-relaxed"
                                     value={(editable_data as Skill_Definition | Hook_Definition).description || ''}
                                     onChange={e => update_data({ description: e.target.value })}
                                     placeholder={i18n.t('import.placeholder_description')}
@@ -182,7 +182,7 @@ export const Import_Preview_Modal: React.FC<Import_Preview_Modal_Props> = ({
                         <div className="space-y-2">
                             <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{i18n.t('import.label_preview')}</label>
                             <div className="relative group">
-                                <pre className="w-full bg-black/60 border border-zinc-800 rounded-xl p-5 text-[11px] text-zinc-400 font-mono overflow-auto max-h-[300px] scrollbar-thin scrollbar-thumb-zinc-800 leading-normal">
+                                <pre className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl p-5 text-[11px] text-zinc-400 font-mono overflow-auto max-h-[300px] scrollbar-thin scrollbar-thumb-zinc-800 leading-normal">
                                     {preview}
                                 </pre>
                                 <div className="absolute top-3 right-3 px-2 py-1 rounded bg-zinc-800/90 text-[9px] font-bold text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity uppercase pointer-events-none tracking-widest">

@@ -28,7 +28,7 @@ interface Hook_List_Props {
 export const Hook_List: React.FC<Hook_List_Props> = ({ hooks, on_edit, on_delete, on_create, is_loading }) => {
     if (!hooks?.length) {
         return (
-            <div className="py-20 animate-in fade-in zoom-in-95 duration-500">
+            <div className="py-20">
                 <Tw_Empty_State
                     icon={<Anchor size={32} className="text-zinc-700" />}
                     title={i18n.t('skills.hooks_empty_title')}
@@ -48,7 +48,7 @@ export const Hook_List: React.FC<Hook_List_Props> = ({ hooks, on_edit, on_delete
     }
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {hooks?.map((hook) => (
                 <Hook_Card
                     key={hook.name}

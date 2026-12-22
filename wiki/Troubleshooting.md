@@ -111,19 +111,19 @@ ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 ---
 
-## Memory Endpoints Return 501
+## Vector Search Endpoint Returns 405 Method Not Allowed
 
-**Symptom:** `/v1/search/memory` returns `501 Not Implemented`
+**Symptom:** `GET /v1/knowledge/search` returns `405 Method Not Allowed`
 
-**Cause:** The `vector-memory` Cargo feature is not enabled.
+**Cause:** The `vector-memory` Cargo feature is not enabled, so the `GET /v1/knowledge/search` handler is not compiled and requests fall through to `DELETE /v1/knowledge/{id}`.
 
 **Fix:**
 ```bash
 cargo run --manifest-path server-rs/Cargo.toml --features vector-memory
 ```
 
-Or if you just need the fallback SQLite search (no LanceDB):
-The IKS endpoints (`/v1/agents/{id}/memories`) still work without this feature.
+Or if you only need lexical/fallback SQLite search (no LanceDB):
+`/v1/memory/search/bm25`, `/v1/search/memory`, and `/v1/agents/{id}/memories` are active by default without this feature.
 
 ---
 

@@ -37,7 +37,7 @@ This map reflects the current code layout and should be used as the first orient
 
 | Subsystem | Primary paths | Purpose |
 | --- | --- | --- |
-| Frontend shell | `src/layouts/`, `src/components/`, `src/pages/` | Dashboard navigation (Focus 6-view vs Expert 18-view cockpit), First-Run Overlord Wizard (`src/components/onboarding/FirstRun_Wizard.tsx`), global `Overlord_Inbox_Bar`, keyboard-first Oversight triage, `Readiness_Card`, Ops Flight Strip, detached windows, and visualizations. |
+| Frontend shell | `src/layouts/`, `src/components/`, `src/components/settings/`, `src/pages/` | Dashboard navigation (Focus 6-view vs Expert 18-view cockpit), First-Run Overlord Wizard (`src/components/onboarding/FirstRun_Wizard.tsx`), global `Overlord_Inbox_Bar`, keyboard-first Oversight triage, `Readiness_Card`, Ops Flight Strip, modular Neural Glass Settings panels, detached windows, and visualizations. |
 | Browser Sentinel & DLP Shield | `src/services/sentinel_daemon.ts`, `src/services/browser_inference.ts`, `src/stores/browser_specialist_store.ts`, `src/utils/security_utils.ts` | Local 4-bit ONNX browser reasoning (`SmolLM-360M-Instruct`), WebGPU/WASM device chain, autonomous DOM health audits, WebGPU buffer disposal, and zero-leakage regex DLP pre-flight shield. |
 | Stores and hooks | `src/stores/`, `src/hooks/` | Client state, dashboard data, logs, engine status, agents, models, settings, skills, browser specialist telemetry, and telemetry. |
 | Frontend services | `src/services/`, `src/services/telemetry_buffer.ts` | API clients, sockets, IndexedDB rolling telemetry cache (7-day TTL), model services, and governance. |
@@ -57,7 +57,7 @@ This map reflects the current code layout and should be used as the first orient
 | TrustGraph GraphRAG | `server-rs/src/agent/trustgraph.rs` | Directed entity-relation graph engine for O(N) BFS multi-hop GraphRAG context traversal. |
 | BM25 Lexical Search | `server-rs/src/services/bm25_memory.rs` | Zero-embedding sub-millisecond lexical search engine (< 1ms) with 5s TTL double-checked cache. |
 | A2A Economic Governance | `server-rs/src/routes/a2a.rs` | Agent-to-Agent 2PC budget transactions, integer micro-USDC accounting, and 24h rolling limit resets. |
-| Routes | `server-rs/src/routes/` | REST and WebSocket handlers for agents, A2A budget, oversight (`routes/oversight/`), templates (`routes/templates/` decomposed into catalog, install, uninstall, security, principal), missions (`routes/missions/` decomposed into catalog, merkle, cas_diff, dossier, pin), model manager, skills, docs, governance, and engine control. |
+| Routes | `server-rs/src/routes/` | REST and WebSocket handlers for agents, A2A budget, oversight (`routes/oversight/`), templates (`routes/templates/` decomposed into catalog, install, uninstall, security, principal), missions (`routes/missions/` decomposed into catalog, merkle, cas_diff, dossier, pin), model manager (`routes/model_manager/` decomposed into mod, transport, discovery, tests), skills, docs, governance, and engine control. |
 | Code Intelligence | `server-rs/src/intelligence/`, `src/components/intelligence/` | Codebase-wide symbol mapping, directed force-graph visualization, downstream blast-radius analysis, and impacted test suite selection (`/v1/intelligence/impacted-tests`). |
 | Sovereign State & Hubs | `server-rs/src/state/` | Decomposed runtime state facade (`server-rs/src/state/{boot,kernel,persist,session,telemetry}.rs`) with communication, governance, registry, resources, and security hubs (`server-rs/src/state/hubs/`). |
 | Actors | `server-rs/src/system/actors/` | Audit, memory, security, and skill actor infrastructure supervised under OTP tree. |
@@ -69,7 +69,7 @@ This map reflects the current code layout and should be used as the first orient
 | Dependency Guard | `server-rs/src/security/dependency_guard.rs` | Thread-safe cached system binary discovery (`git`, `python`, `node`, `docker`, `cargo`). |
 | Dual-Plane Partitioning & Mandate Firewall | `directives/IDENTITY.md`, `server-rs/src/agent/runner/mod.rs`, `server-rs/src/agent/runner/tools/security.rs`, `server-rs/src/agent/types/mod.rs` | Execution plane segregation (`EngineMaintenance` vs `SmbDigitalTwin`), runtime `AcceptMode::Observe` read-only enforcement, and `Mandate` (`allowed_tools`, `path_boundary`) validation. |
 | Cognition Spine & 24KB Compactor | `server-rs/src/agent/runner/{turn_compactor,execution_metrics,parser,refinement}.rs` | 24KB threshold observation spill to `.tmp/tool_overflow/` with safe UTF-8 character boundary slicing, pinned-tail retention, and balanced-brace tool recovery. |
-| Pre-Commit UI Quality Guard | `execution/ui_quality_guard.py` | Zero-dependency static TSX scanner enforcing `DESIGN.md` rules (pure black avoidance, untinted grays, badge contrast, icon button/SVG aria labels, card inception). |
+| Pre-Commit UI Quality Guard | `execution/ui_quality_guard.py` | Zero-dependency static TSX/TS scanner enforcing `docs/design.md` rules (pure black avoidance, untinted grays, badge contrast, icon button/SVG aria labels, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance). |
 | Telemetry File Sink | `server-rs/src/telemetry/sink.rs` | 7-day auto-rotating JSONL file sink for system event logs with automatic daily sweeping. |
 | Clean-Room WASM Codec | `crates/wasm-codec/` | High-efficiency MIT-licensed Postcard binary pulse serializer/deserializer. |
 | Domain & Intelligence Workspace Crates | `crates/tadpole-types/`, `crates/tadpole-intelligence/` | Independently compiled domain DTOs/RAG scoring (`tadpole-types`) and Tree-sitter AST + `petgraph` blast-radius graph engine (`tadpole-intelligence`) for 5–10x faster incremental dev builds. |
@@ -96,14 +96,15 @@ Public routes:
 
 Protected route groups require `Authorization: Bearer <NEURAL_TOKEN>` (or `Sec-WebSocket-Protocol: bearer.<token>` for WebSocket upgrades):
 
+- `/metrics` (Prometheus telemetry scrape)
 - `/v1/engine/ws` (WebSocket stream)
 - `/v1/engine/live-voice` (Audio WebSocket stream)
-
 - `/v1/agents`
 - `/v1/a2a/*` 2PC budget ledger routes (`prepare`, `commit`, `rollback`)
 - `/v1/oversight`
 - `/v1/infra`
 - `/v1/model-manager`
+- `/v1/api/pull` (authenticated Ollama model pull proxy)
 - `/v1/skills`
 - `/v1/benchmarks`
 - `/v1/continuity`
@@ -111,7 +112,11 @@ Protected route groups require `Authorization: Bearer <NEURAL_TOKEN>` (or `Sec-W
 - `/v1/system`
 - `/v1/governance`
 - `/v1/sovereign`
+- `/v1/cas/*` read-only file revision diff observability
+- `/v1/missions/*` mission run catalog, cryptographic flight dossier, and retention pinning
 - `/v1/intelligence/*` symbol graph and blast radius APIs
+- `/v1/knowledge/*` sovereign knowledge base nodes, edges, peers, and synthesis
+- `/v1/iacp/*` inter-agent negotiation and hiring protocol
 - `/v1/search/memory`
 - `/v1/memory/search/bm25` zero-cloud sub-millisecond lexical search
 - `/v1/memory/search/hybrid` unified Triad Reciprocal Rank Fusion search

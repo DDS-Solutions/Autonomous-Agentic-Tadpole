@@ -225,7 +225,7 @@ pub async fn execute_sandboxed(
 }
 
 async fn wait_child_with_memory_guard(
-    child: tokio::process::Child,
+    mut child: tokio::process::Child,
     memory_limit_mb: u64,
     timeout_duration: std::time::Duration,
     provider_id: &str,
@@ -233,6 +233,33 @@ async fn wait_child_with_memory_guard(
     let pid = child.id();
     let start = std::time::Instant::now();
     let limit_bytes = memory_limit_mb.saturating_mul(1024 * 1024);
+
+    // Initialize sysinfo::System once before polling; fail-closed if memory monitoring
+    // cannot be initialized while a memory limit is active (H1).
+    let mut sys_monitor = if pid.is_some() && memory_limit_mb > 0 {
+        match sysinfo::System::new() {
+            Ok(sys) => Some(sys),
+            Err(e) => {
+                tracing::error!(
+                    "[Sandbox] Failed to initialize sysinfo memory guard for PID {:?}: {}",
+                    pid,
+                    e
+                );
+                let _ = child.kill().await;
+                return Err(AppError::InfrastructureError {
+                    provider_id: provider_id.to_string(),
+                    detail: format!(
+                        "Sandbox memory guard failed to initialize (fail-closed): {}",
+                        e
+                    ),
+                    help_link: None,
+                });
+            }
+        }
+    } else {
+        None
+    };
+
     let mut interval = tokio::time::interval(std::time::Duration::from_millis(200));
     interval.tick().await;
 
@@ -251,8 +278,7 @@ async fn wait_child_with_memory_guard(
                         help_link: None,
                     });
                 }
-                if let Some(pid_val) = pid {
-                    let mut sys = sysinfo::System::new();
+                if let (Some(pid_val), Some(sys)) = (pid, sys_monitor.as_mut()) {
                     let sys_pid = sysinfo::Pid::from(pid_val as usize);
                     sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[sys_pid]), false);
                     if let Some(proc) = sys.process(sys_pid) {

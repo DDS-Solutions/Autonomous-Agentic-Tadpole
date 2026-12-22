@@ -61,7 +61,7 @@ export function Identity_Header({ name, icon, provider_id, on_name_change, on_cl
                     </div>
                 </div>
             </div>
-            <button onClick={on_close} className="p-2 rounded-lg hover:bg-zinc-800 transition-colors text-zinc-500 hover:text-white z-10">
+            <button type="button" onClick={on_close} aria-label="Close provider configuration" className="p-2 rounded-lg hover:bg-zinc-800 transition-colors text-zinc-500 hover:text-white z-10">
                 <X size={20} />
             </button>
         </div>

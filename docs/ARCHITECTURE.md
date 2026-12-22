@@ -309,7 +309,7 @@ Exposed via `GET /v1/memory/search/hybrid` for unified multi-engine retrieval wi
 
 Tadpole OS integrates complete end-to-end telemetry and governance for model context sizing and token cost calculation:
 
-- **Model Registry Architecture (`server-rs/src/routes/model_manager.rs`, `server-rs/src/agent/types/mod.rs`, `src/stores/model_store.ts`)**:
+- **Model Registry Architecture (`server-rs/src/routes/model_manager/mod.rs`, `server-rs/src/agent/types/mod.rs`, `src/stores/model_store.ts`)**:
   - `ModelEntry` and `ModelConfig` declare `context_window` (u32/number), `input_cost_per_m` (f64/number), and `output_cost_per_m` (f64/number) alongside rate bounds (`rpm`, `tpm`, `rpd`, `tpd`).
   - Strict serialization parity bridge ensures seamless interoperability across TypeScript frontend and Rust backend via Serde aliases (`context_window` / `contextWindow`, `input_cost_per_m` / `inputCostPerM`, `output_cost_per_m` / `outputCostPerM`).
 - **End-to-End Task Payload Wiring**:

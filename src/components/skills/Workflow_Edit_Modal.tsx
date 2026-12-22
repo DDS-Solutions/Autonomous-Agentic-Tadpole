@@ -10,7 +10,8 @@
  * - **Telemetry Link**: Search for `[Workflow_Edit_Modal]` or `save_workflow_sequence` in browser logs.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
+import { useModalEscape } from '../../hooks/use_modal_escape';
 import { FileText, AlertTriangle } from 'lucide-react';
 import { i18n } from '../../i18n';
 import type { Workflow_Definition } from '../../stores/skill_store';
@@ -34,26 +35,35 @@ export const Workflow_Edit_Modal: React.FC<Workflow_Edit_Modal_Props> = ({
     is_saving,
     on_save
 }) => {
+    const dialog_ref = useRef<HTMLDivElement>(null);
+    useModalEscape(is_open, on_close, dialog_ref);
+
     if (!is_open) return null;
 
     return (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="bg-zinc-950 border border-zinc-800 w-full max-w-4xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh] relative overflow-hidden">
+        <div
+            ref={dialog_ref}
+            className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-md flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editing_wf?.name ? i18n.t('skills.modal_edit_workflow') : i18n.t('skills.modal_create_workflow')}
+        >
+            <div className="bg-zinc-900/95 backdrop-blur-md border border-zinc-800 w-full max-w-4xl rounded-xl flex flex-col max-h-[90vh] relative overflow-hidden">
                 <div className="neural-grid opacity-10" />
                 <div className="p-5 border-b border-zinc-800 flex justify-between items-center shrink-0 relative z-10 bg-zinc-950/50">
                     <h2 className="text-lg font-bold text-zinc-100 flex items-center gap-2">
-                        <FileText className="text-green-500" /> {editing_wf?.name ? i18n.t('skills.modal_edit_workflow') : i18n.t('skills.modal_create_workflow')}
+                        <FileText className="text-emerald-500" /> {editing_wf?.name ? i18n.t('skills.modal_edit_workflow') : i18n.t('skills.modal_create_workflow')}
                     </h2>
-                    <button onClick={on_close} className="text-zinc-500 hover:text-zinc-300 p-1">✕</button>
+                    <button type="button" onClick={on_close} aria-label="Close workflow editor" className="text-zinc-500 hover:text-zinc-300 p-1 rounded-lg">✕</button>
                 </div>
-                <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar flex-1 relative z-10 bg-zinc-950/80">
+                <div className="p-6 overflow-y-auto space-y-5 custom-scrollbar flex-1 relative z-10 bg-zinc-950/60">
                     <div>
                         <label className="block text-[10px] text-zinc-500 font-bold mb-2 uppercase tracking-[0.1em]">{i18n.t('skills.label_workflow_name')}</label>
                         <input
                             type="text"
                             value={editing_wf.name || ''}
                             onChange={e => set_editing_wf({ ...editing_wf, name: e.target.value })}
-                            className="w-full bg-zinc-900 border border-zinc-800 rounded p-3 text-blue-300 font-mono text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500/50 outline-none transition-all placeholder:text-zinc-700"
+                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-blue-300 font-mono text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-colors placeholder:text-zinc-700"
                             placeholder={i18n.t('missions.placeholder_protocol')}
                         />
                     </div>
@@ -62,7 +72,7 @@ export const Workflow_Edit_Modal: React.FC<Workflow_Edit_Modal_Props> = ({
                         <textarea
                             value={editing_wf.content || ''}
                             onChange={e => set_editing_wf({ ...editing_wf, content: e.target.value })}
-                            className="flex-1 w-full bg-zinc-900 border border-zinc-800 rounded p-4 text-zinc-300 font-mono text-sm focus:border-green-500 focus:ring-1 focus:ring-green-500/50 outline-none transition-all resize-none custom-scrollbar placeholder:text-zinc-700"
+                            className="flex-1 w-full bg-zinc-950 border border-zinc-800 rounded-lg p-4 text-zinc-300 font-mono text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 outline-none transition-colors resize-none custom-scrollbar placeholder:text-zinc-700"
                             placeholder={i18n.t('missions.placeholder_description_long')}
                             spellCheck="false"
                         />

@@ -95,22 +95,22 @@
     @apply bg-zinc-950 text-zinc-100 font-sans antialiased;
   }
 
-  /* Global Improved Focus States for Accessibility (Neural Focus) */
+  /* Global Improved Focus States for Accessibility (Neural Focus — design.md #10b981) */
   :focus-visible {
-    @apply outline-none ring-2 ring-green-500 ring-offset-2 ring-offset-zinc-950;
+    @apply outline-none ring-2 ring-emerald-500 ring-offset-2 ring-offset-zinc-950;
   }
 
   h1, h2, h3, h4, h5, h6 {
     @apply leading-[1.2] tracking-tight;
   }
 
-  /* Smooth Interactive Transitions */
+  /* Smooth Interactive Transitions (scoped to color/opacity/border to avoid layout thrashing) */
   a,
   button,
   input,
   select,
   textarea {
-    @apply transition-all duration-200;
+    @apply transition-colors duration-200;
   }
 }
 
@@ -149,12 +149,12 @@ html[data-density="comfortable"] {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--color-theme-800);
   border-radius: 3px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--color-theme-700);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -282,6 +282,19 @@ html[data-density="comfortable"] {
   animation-play-state: paused;
 }
 
-/* Metadata: [index] */
+@media (prefers-reduced-motion: reduce) {
+  .neural-pulse,
+  .vertical-pulse,
+  .animate-marquee {
+    animation: none !important;
+  }
 
-// Metadata: [index]
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Metadata: [index] */

@@ -227,7 +227,7 @@ export const Command_Palette: React.FC<{ is_open: boolean; on_close: () => void 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="fixed inset-0 bg-black/40 backdrop-blur-sm z-0"
+                        className="fixed inset-0 bg-zinc-950/40 backdrop-blur-sm z-0"
                         onClick={handle_close}
                         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handle_close()}
                         role="button"

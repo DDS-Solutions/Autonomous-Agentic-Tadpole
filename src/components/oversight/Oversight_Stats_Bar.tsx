@@ -97,7 +97,7 @@ export const Oversight_Stats_Bar: React.FC<Oversight_Stats_Bar_Props> = ({
 
             {/* Explicit Opt-In Simulation Banner */}
             {is_simulated && (
-                <div className="bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl flex items-center justify-between animate-in fade-in slide-in-from-top-4">
+                <div className="bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <div className="p-1.5 bg-amber-500/20 rounded-lg">
                             <WifiOff size={16} className="text-amber-500" />

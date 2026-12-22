@@ -164,7 +164,7 @@ export function LedgerSection({ agentId, allSkills, themeColor }: LedgerSectionP
     };
 
     return (
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8">
             {/* Header */}
             <div className="flex justify-between items-center">
                 <div className="space-y-1">

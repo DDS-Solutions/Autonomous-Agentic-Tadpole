@@ -441,7 +441,7 @@ LanceDB semantic vector search and vector-backed agent memories depend on:
 cargo run --manifest-path server-rs/Cargo.toml --features vector-memory
 ```
 
-Without `vector-memory`, `/v1/agents/{id}/memories` (`GET`/`POST`/`DELETE`) and `GET /v1/search/memory` fall back transparently to SQLite `fallback_memories` (`200 OK`), while `/v1/memory/search/bm25` and `/v1/memory/search/hybrid` remain active via BM25 + TrustGraph + SQLite fallback. Semantic knowledge vector search (`GET /v1/knowledge/search`) is omitted at compile time (`404 Not Found`) unless compiled with `--features vector-memory`.
+Without `vector-memory`, `/v1/agents/{id}/memories` (`GET`/`POST`/`DELETE`) and `GET /v1/search/memory` fall back transparently to SQLite `fallback_memories` (`200 OK`), while `/v1/memory/search/bm25` and `/v1/memory/search/hybrid` remain active via BM25 + TrustGraph + SQLite fallback. Semantic knowledge vector search (`GET /v1/knowledge/search`) is omitted at compile time (`405 Method Not Allowed` via `DELETE /{id}`) unless compiled with `--features vector-memory`.
 
 Optional audio/native dependencies are enabled with:
 

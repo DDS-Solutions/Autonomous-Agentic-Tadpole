@@ -60,8 +60,7 @@ export const Readiness_Card: React.FC<Readiness_Card_Props> = ({ compact = false
     return (
         <section
             aria-label="Overlord Fleet Readiness Probe"
-            className="rounded-xl border border-zinc-800/80 hover:border-zinc-700/80 transition-colors backdrop-blur-md p-4 space-y-4"
-            style={{ backgroundColor: 'color-mix(in srgb, #18181b 65%, transparent)' }}
+            className="sovereign-panel p-4 space-y-4"
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">

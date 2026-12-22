@@ -20,8 +20,8 @@ This guide ensures release builds are clean, verified, and complete.
 - [ ] Ensure all local changes are committed.
 - [ ] Run `python execution/verify_all.py` and confirm 100% test success.
 - [ ] Run `npm run context:verify` to check context alignment.
-- [ ] Run `npm run docs:parity` to verify API and configuration parity.
-- [ ] Validate environment variables against schema using `npm run version:sync`.
+- [ ] Run `npm run docs:parity` to verify API, `.env.schema`/`.env.example` (81 vars), and documentation parity.
+- [ ] Verify manifest versions are aligned using `npm run version:sync`.
 
 ## 2. Version Bump & Sync
 

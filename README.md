@@ -310,7 +310,7 @@ For WebSocket connections (`/v1/engine/ws`, `/v1/engine/live-voice`), pass the t
 Sec-WebSocket-Protocol: bearer.<NEURAL_TOKEN>
 ```
 
-BM25 lexical search (`/v1/memory/search/bm25`), TrustGraph entity traversal, and SQLite fallback memories (`/v1/agents/{id}/memories`, `/v1/search/memory`) are active by default. Semantic vector k-NN search (`GET /v1/knowledge/search`) and LanceDB embeddings are disabled at compile time (`404 Not Found`) unless the Rust `vector-memory` Cargo feature is enabled.
+BM25 lexical search (`/v1/memory/search/bm25`), TrustGraph entity traversal, and SQLite fallback memories (`/v1/agents/{id}/memories`, `/v1/search/memory`) are active by default. Semantic vector k-NN search (`GET /v1/knowledge/search`) and LanceDB embeddings are disabled at compile time (`405 Method Not Allowed` via `DELETE /{id}`) unless the Rust `vector-memory` Cargo feature is enabled.
 
 ## Scripts
 
@@ -505,7 +505,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 ### 🛡️ Swarm Execution & Token Safeguards
 - **24KB Tool Observation Compactor** (`server-rs/src/agent/runner/turn_compactor.rs`, `server-rs/src/agent/runner/intelligence/mod.rs`): Automatically bounds inline tool observations. Outputs exceeding 24KB (24,000 characters) are flushed to `.tmp/tool_overflow/` with safe UTF-8 codepoint boundary slicing, preserving a 300-character preview and exact file reference pointer to eliminate context window overflow crashes.
 - **Sliding-Window Cyclic Loop Detector** (`server-rs/src/agent/runner/loop_detector.rs`): `DoomLoopDetector` tracks a 16-signature history of SHA-256 normalized tool calls across periods 1 to 4. Features a 2-stage defensive circuit breaker: `LoopCheckResult::Warning` injects steering advisories, and `LoopCheckResult::Terminal` immediately halts repetitive execution loops to prevent runaway token exhaustion.
-- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing all 152 frontend TSX components against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, and card inception).
+- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing all 154 frontend TSX components (plus `.ts` hooks/services) against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance).
 
 ### 🔍 Error Reporting & Telemetry Resilience
 - **Persistent Telemetry Event Bridging** (`server-rs/src/telemetry/mod.rs`, `server-rs/src/telemetry/bridge.rs`): `TelemetryLayer::on_event` broadcasts structured `trace:event` signals to `TELEMETRY_TX`, which persists error events to SQLite `mission_logs`.
@@ -513,7 +513,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 - **WAL Concurrency Lock Timeout** (`execution/mission_diagnose.py`, `execution/verify_telemetry.py`): Added 30.0-second SQLite timeout and `PRAGMA busy_timeout = 30000;` preventing lock contention with active server writers during diagnostic scans.
 
 ### 🧩 Modular Engine Architecture & Kernel Concurrency Hardening
-- **Monolith Decomposition**: Decomposed legacy multi-thousand-line monoliths into clean, cohesive sub-packages: `server-rs/src/routes/oversight/` (9 modules), `server-rs/src/routes/templates/` (8 modules), `server-rs/src/routes/missions/` (8 modules), `server-rs/src/agent/runner/synthesis/` (7 modules), `server-rs/src/agent/runner/intelligence/` (5 modules), `server-rs/src/agent/runner/tools/` (14 modules), `server-rs/src/agent/mcp/` (9 modules), `src/logic/commands/` (3 modules + unit test), and `src/components/oversight/` (5 components + hotkey hook + unit test).
+- **Monolith Decomposition**: Decomposed legacy multi-thousand-line monoliths into clean, cohesive sub-packages: `server-rs/src/routes/oversight/` (9 modules), `server-rs/src/routes/templates/` (8 modules), `server-rs/src/routes/missions/` (8 modules), `server-rs/src/routes/model_manager/` (4 modules), `server-rs/src/agent/runner/synthesis/` (7 modules), `server-rs/src/agent/runner/intelligence/` (5 modules), `server-rs/src/agent/runner/tools/` (14 modules), `server-rs/src/agent/mcp/` (9 modules), `src/logic/commands/` (3 modules + unit test), `src/components/oversight/` (5 components + hotkey hook + unit test), and `src/components/settings/` (`Settings_Primitives`, `Settings_Sections`, `settings_helpers`).
 - **Convoy-Free Agent Persistence** (`server-rs/src/state/persist.rs`): Replaced global 64-stripe mutex lock acquisition with lock-free `DashMap` snapshotting during 30-second periodic flushes, eliminating swarm-wide convoy stalling while preserving SQLite OCC safety (`WHERE agents.id = excluded.id AND agents.version = ?`).
 - **Zeroized Thread-Safe Key Management** (`server-rs/src/security/audit.rs`): Removed process-level `std::env::set_var` key exports, preventing multi-threaded libc memory races and eliminating Ed25519 private key leakage to child subprocesses and `/proc/self/environ`.
 - **Bounded AST Traversal Ceilings & Cooperative Cancellation** (`crates/tadpole-intelligence/src/graph/engine/analysis.rs`, `server-rs/src/intelligence/service.rs`): Implemented cooperative `AtomicBool` cancellation and traversal step ceilings (`MAX_TRAVERSAL_STEPS`) in BFS blast radius analysis, preventing CPU runaway and thread pool starvation in Tokio `spawn_blocking` workers during dense graph traversals.
@@ -611,7 +611,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 ## Engineering Notes
 
 - The default engine token is intentionally required outside tests.
-- The frontend stores the API token locally through the settings flow and sends it as a bearer token to protected endpoints.
+- The frontend holds the API token strictly in volatile RAM (`INV-SEC-001`/`INV-SEC-002`, blanked from `localStorage` and prohibited from `sessionStorage`) and sends it as a bearer token to protected endpoints.
 - Vite runs on port `5173`; the Rust engine runs on port `8000`.
 - The Rust engine can serve the built dashboard directly from `dist/`, so production mode does not require a separate Vite server.
 - `vector-memory` and `neural-audio` are opt-in Cargo features because they can introduce heavier native dependencies.

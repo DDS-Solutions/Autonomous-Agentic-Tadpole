@@ -46,7 +46,7 @@ export const ArtifactWorkspace: React.FC<ArtifactWorkspaceProps> = ({
                     animate={{ x: 0 }}
                     exit={{ x: '100%' }}
                     transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                    className="absolute inset-y-0 right-0 w-[500px] bg-zinc-950 border-l border-zinc-800 shadow-2xl z-50 flex flex-col"
+                    className="absolute inset-y-0 right-0 w-[500px] bg-zinc-950 border-l border-zinc-800 z-50 flex flex-col"
                 >
                     <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50 backdrop-blur-md">
                         <div className="flex items-center gap-3">
@@ -62,9 +62,11 @@ export const ArtifactWorkspace: React.FC<ArtifactWorkspaceProps> = ({
                                 </p>
                             </div>
                         </div>
-                        <button 
+                        <button
+                            type="button"
                             onClick={onClose}
-                            className="p-2 text-zinc-500 hover:text-white transition-colors"
+                            aria-label="Close artifact workspace"
+                            className="p-2 text-zinc-500 hover:text-white transition-colors rounded-lg"
                         >
                             <X size={18} />
                         </button>
@@ -72,7 +74,7 @@ export const ArtifactWorkspace: React.FC<ArtifactWorkspaceProps> = ({
 
                     <div className="flex-1 overflow-hidden flex flex-col">
                         {/* Tabs */}
-                        <div className="flex items-center gap-1 p-2 bg-black/20">
+                        <div className="flex items-center gap-1 p-2 bg-zinc-950/50">
                             <button className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-100 text-[10px] font-bold flex items-center gap-2">
                                 <Code size={12} />
                                 SOURCE
@@ -84,7 +86,7 @@ export const ArtifactWorkspace: React.FC<ArtifactWorkspaceProps> = ({
                         </div>
 
                         {/* Code Editor Area */}
-                        <div className="flex-1 p-4 font-mono text-[11px] leading-relaxed overflow-y-auto custom-scrollbar bg-black/40 text-zinc-400">
+                        <div className="flex-1 p-4 font-mono text-[11px] leading-relaxed overflow-y-auto custom-scrollbar bg-zinc-950/70 text-zinc-400">
                             {code ? (
                                 <pre className="whitespace-pre-wrap">
                                     {code.split('\n').map((line, i) => (

@@ -330,7 +330,7 @@ export const Chat_Content: React.FC<Chat_Content_Props> = ({
 
             {/* Preserved Suspended-Agent Resume Banner */}
             {active_scope === 'agent' && targeted_agent?.status === 'suspended' && (
-                <div className="mx-4 mb-2 p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center justify-between text-xs text-amber-300 relative z-20 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                <div className="mx-4 mb-2 p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center justify-between text-xs text-amber-300 relative z-20">
                     <span className="flex items-center gap-1.5">
                         <AlertTriangle size={14} className="text-amber-400 shrink-0" />
                         <span>Agent <strong>{targeted_agent.name}</strong> is administratively suspended.</span>

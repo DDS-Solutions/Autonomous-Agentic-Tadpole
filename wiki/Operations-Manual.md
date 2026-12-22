@@ -214,7 +214,7 @@ curl http://127.0.0.1:8000/v1/oversight/security/integrity \
 
 ## 📋 Pre-Deployment Checklist
 
-- [ ] Run full test suite: `cargo test --manifest-path server-rs/Cargo.toml --bin server-rs`
+- [ ] Run full test suite: `npm run test:rust` (`cargo test --manifest-path server-rs/Cargo.toml`)
 - [ ] Run parity guard: `python execution/parity_guard.py`
 - [ ] Take database backup: `python execution/backup_sqlite.py`
 - [ ] Verify health endpoint responds correctly

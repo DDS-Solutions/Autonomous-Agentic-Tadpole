@@ -645,9 +645,9 @@ mod tests {
     async fn settlement_fixture() -> Result<BudgetGuard> {
         let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await?;
         for (table, identity) in [("agent_quotas", "entity_id"), ("mission_quotas", "cluster_id")] {
-            sqlx::query(&format!("CREATE TABLE {table} (id TEXT PRIMARY KEY, {identity} TEXT UNIQUE, used_usd REAL, budget_usd REAL, last_reset_at TEXT, next_reset_at TEXT, reset_period TEXT)"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TABLE {table} (id TEXT PRIMARY KEY, {identity} TEXT UNIQUE, used_usd REAL, budget_usd REAL, last_reset_at TEXT, next_reset_at TEXT, reset_period TEXT)")))
                 .execute(&pool).await?;
-            sqlx::query(&format!("INSERT INTO {table} VALUES ('quota', 'settlement', 0.0, 0.5, '2024-01-01T00:00:00Z', '2124-01-01T00:00:00Z', 'never')"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {table} VALUES ('quota', 'settlement', 0.0, 0.5, '2024-01-01T00:00:00Z', '2124-01-01T00:00:00Z', 'never')")))
                 .execute(&pool).await?;
         }
         Ok(BudgetGuard::new(pool))
@@ -659,20 +659,20 @@ mod tests {
             let guard = settlement_fixture().await?;
             guard.record_usage("settlement", 0.6).await?;
             guard.record_mission_usage("settlement", 0.6).await?;
-            sqlx::query(&format!("CREATE TRIGGER reject_settlement BEFORE UPDATE ON {rejected_table} BEGIN SELECT RAISE(ABORT, 'injected settlement failure'); END"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE TRIGGER reject_settlement BEFORE UPDATE ON {rejected_table} BEGIN SELECT RAISE(ABORT, 'injected settlement failure'); END")))
                 .execute(&guard.pool).await?;
             assert!(guard.flush_to_db().await.is_err());
             assert!(!guard.check_budget("settlement", 0.1).await?);
             assert!(!guard.check_mission_budget("settlement", 0.1).await?);
             for table in ["agent_quotas", "mission_quotas"] {
-                assert_eq!(sqlx::query_scalar::<_, f64>(&format!("SELECT used_usd FROM {table}"))
+                assert_eq!(sqlx::query_scalar::<_, f64>(sqlx::AssertSqlSafe(format!("SELECT used_usd FROM {table}")))
                     .fetch_one(&guard.pool).await?, 0.0);
             }
             sqlx::query("DROP TRIGGER reject_settlement").execute(&guard.pool).await?;
             guard.flush_to_db().await?;
             guard.flush_to_db().await?;
             for table in ["agent_quotas", "mission_quotas"] {
-                assert_eq!(sqlx::query_scalar::<_, f64>(&format!("SELECT used_usd FROM {table}"))
+                assert_eq!(sqlx::query_scalar::<_, f64>(sqlx::AssertSqlSafe(format!("SELECT used_usd FROM {table}")))
                     .fetch_one(&guard.pool).await?, 0.6);
             }
             assert_eq!(guard.get_global_stats().1, 0.0);

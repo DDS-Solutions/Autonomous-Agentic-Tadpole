@@ -222,7 +222,7 @@ export default function Terminal_Component({ agents }: Terminal_Props) {
 
             {/* Content (Only visible if open) */}
             {is_open && (
-                <div className="flex-1 flex flex-col p-2 bg-black/50 font-mono text-xs overflow-hidden">
+                <div className="flex-1 flex flex-col p-2 bg-zinc-950/50 font-mono text-xs overflow-hidden">
                     {/* Log Output */}
                     <div className="flex-1 overflow-y-auto space-y-1 mb-2 px-2 custom-scrollbar">
                         {active_logs.map((log) => (

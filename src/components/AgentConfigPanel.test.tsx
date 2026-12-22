@@ -99,6 +99,15 @@ describe('AgentConfigPanel', () => {
             expect(mock_on_update).toHaveBeenCalledWith('agent-1', expect.objectContaining({ status: 'idle' }));
         });
     });
+
+    it('mounts accessible dialog semantics and closes on Escape', () => {
+        render(<AgentConfigPanel agent={mock_agent} onUpdate={mock_on_update} onClose={mock_on_close} />);
+        const dialog = screen.getByRole('dialog');
+        expect(dialog).toHaveAttribute('aria-modal', 'true');
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(mock_on_close).toHaveBeenCalledTimes(1);
+    });
 });
 
 
