@@ -2,6 +2,7 @@
 name = "tadpole-sec"
 version = "1.1.59"
 edition = "2021"
+license = "MIT"
 
 [dependencies]
 regex = "1.10"
