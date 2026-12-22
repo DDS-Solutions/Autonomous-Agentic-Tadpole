@@ -20,13 +20,17 @@ use sqlx::Row;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::agent::types::{OversightDecision, OversightEntry, ToolCallAudit};
+use crate::agent::types::{
+    ApprovalScope, OversightDecision, OversightDecisionContext, OversightEntry, ToolCallAudit,
+};
 use crate::error::AppError;
+use crate::middleware::auth::OperatorScope;
 use crate::routes::oversight::audit::parse_and_redact_ledger_json;
 use crate::routes::oversight::principal::{
     parse_oversight_decision, validate_identifier, OversightPrincipal,
 };
 use crate::routes::pagination::{PaginatedResponse, PaginationParams};
+use crate::state::hubs::comm::{MissionCapabilityLease, OversightResolution};
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -118,7 +122,7 @@ pub async fn get_pending(
         .collect();
 
     let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-        "SELECT id, mission_id, agent_id, skill, params, status, created_at FROM oversight_log WHERE status = 'pending'",
+        "SELECT id, mission_id, agent_id, skill, params, status, created_at, decision_context, COALESCE(dual_control_required, 0) as dual_control_required FROM oversight_log WHERE status = 'pending'",
     );
     if let Some(ref m) = query.mission_id {
         qb.push(" AND mission_id = ").push_bind(m);
@@ -159,6 +163,7 @@ pub async fn get_pending(
             .map(|dt| dt.to_rfc3339())
             .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
 
+        let decision_context = hydrate_decision_context(&row);
         let reconstructed = OversightEntry {
             id: id.clone(),
             mission_id: mission_id.clone(),
@@ -175,6 +180,7 @@ pub async fn get_pending(
             skill_proposal: None,
             status: "pending".to_string(),
             created_at,
+            decision_context,
         };
         seen_ids.insert(id);
         entries.push(reconstructed);
@@ -190,6 +196,29 @@ pub async fn get_pending(
     )))
 }
 
+fn hydrate_decision_context(row: &sqlx::sqlite::SqliteRow) -> Option<OversightDecisionContext> {
+    let dual_flag = row
+        .try_get::<i64, _>("dual_control_required")
+        .unwrap_or(0)
+        != 0;
+    let raw_ctx: Option<String> = row.try_get("decision_context").ok().flatten();
+    let parsed = raw_ctx
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<OversightDecisionContext>(s).ok());
+    match (parsed, dual_flag) {
+        (Some(mut ctx), true) => {
+            ctx.dual_control_required = true;
+            Some(ctx)
+        }
+        (Some(ctx), false) => Some(ctx),
+        (None, true) => Some(OversightDecisionContext {
+            dual_control_required: true,
+            ..Default::default()
+        }),
+        (None, false) => None,
+    }
+}
+
 /// Finds an existing pending oversight entry without mutating the database.
 async fn find_pending_entry_context(
     state: &AppState,
@@ -202,7 +231,7 @@ async fn find_pending_entry_context(
         .map(|entry| entry.value().clone());
 
     let db_row = sqlx::query(
-        "SELECT id, mission_id, agent_id, skill, params, status, created_at FROM oversight_log WHERE id = ?",
+        "SELECT id, mission_id, agent_id, skill, params, status, created_at, decision_context, COALESCE(dual_control_required, 0) as dual_control_required FROM oversight_log WHERE id = ?",
     )
     .bind(entry_id)
     .fetch_optional(&state.resources.pool)
@@ -210,7 +239,7 @@ async fn find_pending_entry_context(
     .map_err(AppError::Sqlx)?;
 
     match (queue_entry, db_row) {
-        (Some(entry), Some(row)) => {
+        (Some(mut entry), Some(row)) => {
             let status: String = row
                 .try_get::<Option<String>, _>("status")
                 .map_err(AppError::Sqlx)?
@@ -220,6 +249,13 @@ async fn find_pending_entry_context(
                     "Oversight entry '{}' is already resolved ({})",
                     entry.id, status
                 )));
+            }
+            if entry.decision_context.is_none() {
+                entry.decision_context = hydrate_decision_context(&row);
+            } else if row.try_get::<i64, _>("dual_control_required").unwrap_or(0) != 0 {
+                if let Some(ref mut ctx) = entry.decision_context {
+                    ctx.dual_control_required = true;
+                }
             }
             Ok(entry)
         }
@@ -237,19 +273,39 @@ async fn find_pending_entry_context(
             }
             let id: String = row.try_get("id").map_err(AppError::Sqlx)?;
             let mission_id: Option<String> = row.try_get("mission_id").map_err(AppError::Sqlx)?;
+            let agent_id: String = row
+                .try_get::<Option<String>, _>("agent_id")
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| "unknown".to_string());
+            let skill: Option<String> = row.try_get::<Option<String>, _>("skill").ok().flatten();
+            let raw_params: Option<String> = row.try_get("params").ok().flatten();
+            let params_val = parse_and_redact_ledger_json(raw_params, "params", &id);
             let created_at = row
                 .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("created_at")
                 .ok()
                 .flatten()
                 .map(|dt| dt.to_rfc3339())
                 .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+            let decision_context = hydrate_decision_context(&row);
+            let tool_call = skill.map(|sk| ToolCallAudit {
+                id: format!("tc-{}", id),
+                agent_id,
+                mission_id: mission_id.clone(),
+                skill: sk,
+                params: params_val,
+                department: "governance".to_string(),
+                description: "Reconstructed pending oversight action".to_string(),
+                timestamp: created_at.clone(),
+            });
             Ok(OversightEntry {
                 id,
                 mission_id,
-                tool_call: None,
+                tool_call,
                 skill_proposal: None,
                 status,
                 created_at,
+                decision_context,
             })
         }
         (None, None) => Err(AppError::NotFound(
@@ -301,9 +357,24 @@ async fn seed_pending_entry_if_needed(
         })
         .unwrap_or_else(|| "{}".to_string());
 
+    let dual_control_flag: i64 = if entry
+        .decision_context
+        .as_ref()
+        .is_some_and(|c| c.dual_control_required)
+    {
+        1
+    } else {
+        0
+    };
+    let decision_context_json = entry
+        .decision_context
+        .as_ref()
+        .and_then(|c| serde_json::to_string(c).ok())
+        .map(|s| crate::utils::security::redact_secrets(&s));
+
     sqlx::query(
-        "INSERT INTO oversight_log (id, mission_id, agent_id, entry_type, skill, params, status, payload) \
-         VALUES (?, ?, ?, 'tool_call', ?, ?, 'pending', ?) \
+        "INSERT INTO oversight_log (id, mission_id, agent_id, entry_type, skill, params, status, payload, decision_context, dual_control_required) \
+         VALUES (?, ?, ?, 'tool_call', ?, ?, 'pending', ?, ?, ?) \
          ON CONFLICT(id) DO NOTHING",
     )
     .bind(&entry.id)
@@ -312,6 +383,8 @@ async fn seed_pending_entry_if_needed(
     .bind(&skill)
     .bind(&params_json)
     .bind(&params_json)
+    .bind(&decision_context_json)
+    .bind(dual_control_flag)
     .execute(&state.resources.pool)
     .await
     .map_err(AppError::Sqlx)?;
@@ -354,6 +427,77 @@ pub async fn decide_oversight(
         .authorize_mission(entry.mission_id.as_deref())?
         .to_string();
 
+    // 2b. Enforce Admin privilege when dual-control is required (persisted in SQLite across restarts)
+    let mut dual_control_required = entry
+        .decision_context
+        .as_ref()
+        .is_some_and(|c| c.dual_control_required);
+
+    // C-1: If approving with edited_params, evaluate Policy-as-Code against edited target before accepting!
+    if approved {
+        if let Some(ref edited) = payload.edited_params {
+            let raw_skill = entry
+                .tool_call
+                .as_ref()
+                .map(|tc| tc.skill.as_str())
+                .unwrap_or("");
+            let norm_skill = crate::agent::runner::tools::normalize_tool_name(raw_skill);
+            let edited_path = crate::agent::runner::tools::extract_target_path(edited)
+                .map(ToString::to_string);
+            let eval_ctx = crate::security::permissions::PolicyEvalContext {
+                tool_name: norm_skill,
+                path: edited_path,
+                agent_id: entry.tool_call.as_ref().map(|tc| tc.agent_id.clone()),
+                estimated_cost_usd: None,
+                privacy_mode: state
+                    .governance
+                    .privacy_mode
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            };
+            let policy_res = state.security.permission_policy.evaluate(&eval_ctx).await;
+            if policy_res.mode == crate::security::permissions::PermissionMode::Deny {
+                return Err(AppError::Forbidden(format!(
+                    "Edited parameters violate deny policy: {}",
+                    policy_res.reason
+                )));
+            }
+            if policy_res.require_admin {
+                dual_control_required = true;
+            }
+        }
+    }
+
+    if dual_control_required && principal.scope < OperatorScope::Admin {
+        return Err(AppError::Forbidden(
+            "Dual-control oversight action requires Admin scope (NEURAL_TOKEN_ADMIN)".to_string(),
+        ));
+    }
+
+    // 2c. Validate requested ApprovalScope (Mission leases strictly prohibited on dual-control / high-risk tools)
+    let scope = payload.scope.unwrap_or(ApprovalScope::Once);
+    if approved && scope == ApprovalScope::Mission {
+        let raw_skill = entry
+            .tool_call
+            .as_ref()
+            .map(|tc| tc.skill.as_str())
+            .unwrap_or("");
+        let skill_name = crate::agent::runner::tools::normalize_tool_name(raw_skill);
+        let is_high_risk = matches!(
+            skill_name.as_str(),
+            "execute_shell"
+                | "run_command"
+                | "exec_command"
+                | "delete_file"
+                | "database_migration"
+        );
+        if dual_control_required || is_high_risk {
+            return Err(AppError::Forbidden(format!(
+                "Mission-scoped capability leases are prohibited for high-risk or dual-control tool '{}'",
+                skill_name
+            )));
+        }
+    }
+
     // 3. Ensure durable row exists in oversight_log (idempotent ON CONFLICT DO NOTHING)
     seed_pending_entry_if_needed(&state, &entry).await?;
 
@@ -395,10 +539,17 @@ pub async fn decide_oversight(
     }
 
     // 5. Record in tamper-evident Merkle audit trail BEFORE unblocking the agent
+    let edited_params_digest = payload.edited_params.as_ref().map(|v| {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(serde_json::to_string(v).unwrap_or_default().as_bytes()))
+    });
     let params = serde_json::to_string(&json!({
         "entry_id": canonical_id,
         "approved": approved,
         "decided_by": actor,
+        "scope": scope,
+        "dual_control_required": dual_control_required,
+        "edited_params_sha256": edited_params_digest,
         "answer": sanitized_answer
     }))
     .unwrap_or_default();
@@ -434,18 +585,63 @@ pub async fn decide_oversight(
         ));
     }
 
-    // 6. Store operator guidance and remove from in-memory pending queue
+    // 6. Store operator guidance, register mission lease if approved with Mission scope, and remove from queue
     if let Some(ref ans) = raw_answer {
         state
             .comms
             .oversight_answers
             .insert(canonical_id.clone(), ans.clone());
     }
+    if approved && scope == ApprovalScope::Mission {
+        if let (Some(ref mid), Some(ref tc)) = (&entry.mission_id, &entry.tool_call) {
+            let normalized_tool = crate::agent::runner::tools::normalize_tool_name(&tc.skill);
+            let path_prefix = tc
+                .params
+                .get("path")
+                .or_else(|| tc.params.get("file_path"))
+                .and_then(|v| v.as_str())
+                .and_then(|p| std::path::Path::new(p).parent())
+                .map(|parent| parent.to_string_lossy().replace('\\', "/"))
+                .filter(|s| !s.is_empty());
+            let lease = MissionCapabilityLease {
+                agent_id: tc.agent_id.clone(),
+                normalized_tool: normalized_tool.clone(),
+                path_prefix: path_prefix.clone(),
+                granted_by: actor.clone(),
+                granted_at: chrono::Utc::now(),
+            };
+            state
+                .comms
+                .mission_leases
+                .entry(mid.clone())
+                .or_default()
+                .push(lease);
+            let lease_audit = serde_json::to_string(&json!({
+                "mission_id": mid,
+                "agent_id": tc.agent_id,
+                "tool": normalized_tool,
+                "path_prefix": path_prefix,
+                "granted_by": actor
+            }))
+            .unwrap_or_default();
+            let _ = state
+                .security
+                .audit_trail
+                .record("oversight", Some(mid), Some(&actor), "lease_granted", &lease_audit)
+                .await;
+        }
+    }
     state.comms.oversight_queue.remove(&canonical_id);
 
-    // 7. Resolve the waiting promise to unblock the agent
+    // 7. Resolve the waiting promise with full OversightResolution to unblock the agent
+    let resolution = OversightResolution {
+        approved,
+        guidance: raw_answer.clone(),
+        edited_params: payload.edited_params.clone(),
+        scope,
+    };
     let delivered = match state.comms.oversight_resolvers.remove(&canonical_id) {
-        Some((_, shooter)) => match shooter.send(approved) {
+        Some((_, shooter)) => match shooter.send(resolution) {
             Ok(()) => true,
             Err(_) => {
                 tracing::warn!(

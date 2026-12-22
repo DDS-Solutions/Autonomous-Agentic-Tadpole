@@ -4,8 +4,8 @@
 //! **Signal Hub**: Orchestrates real-time event broadcasting and oversight
 //! resolution. Manages low-latency **WebSocket Streams** for telemetry,
 //! system logs, and high-speed **Binary Pulses**. Features a
-//! **Resolver-based Oversight Queue** to unblock agentic tasks via
-//! human-in-the-loop decisions.
+//! **Resolver-based Oversight Queue**, ephemeral **Mission Capability Leases**,
+//! **Live Mid-Flight Steering Queues**, and **Escalation Resolvers**.
 //!
 //! ### 🔍 Debugging & Observability
 //! - **Telemetry Link**: Search `[comm]` in tracing logs.
@@ -14,11 +14,70 @@
 //!   leaks in the `DashMap` due to unconsumed oversight entries.
 //! - **Trace Scope**: `server-rs::state::hubs::comm`
 
-use crate::agent::types::OversightEntry;
+use crate::agent::types::{ApprovalScope, OversightEntry};
 use crate::types::LogEntry;
 use dashmap::DashMap;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::{broadcast, oneshot};
+
+/// Structured resolution delivered from `POST /v1/oversight/:id/decide` to a waiting agent runner.
+#[derive(Debug, Clone)]
+pub struct OversightResolution {
+    pub approved: bool,
+    pub guidance: Option<String>,
+    pub edited_params: Option<serde_json::Value>,
+    pub scope: ApprovalScope,
+}
+
+impl OversightResolution {
+    pub fn approved() -> Self {
+        Self {
+            approved: true,
+            guidance: None,
+            edited_params: None,
+            scope: ApprovalScope::Once,
+        }
+    }
+
+    pub fn rejected() -> Self {
+        Self {
+            approved: false,
+            guidance: None,
+            edited_params: None,
+            scope: ApprovalScope::Once,
+        }
+    }
+}
+
+/// Ephemeral mission-scoped approval lease cleared unconditionally when the mission exits.
+#[derive(Debug, Clone)]
+pub struct MissionCapabilityLease {
+    pub agent_id: String,
+    pub normalized_tool: String,
+    pub path_prefix: Option<String>,
+    pub granted_by: String,
+    pub granted_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// High-priority live steering directive queued for an actively running agent.
+#[derive(Debug, Clone)]
+pub struct SteeringDirective {
+    pub id: String,
+    pub message: String,
+    pub priority: String,
+    pub issued_by: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Resolution delivered to a mission paused on an escalation (e.g., budget top-up).
+#[derive(Debug, Clone)]
+pub struct EscalationResolution {
+    pub action: String,
+    pub note: Option<String>,
+    pub new_budget_usd: Option<f64>,
+    pub resolved_by: String,
+}
 
 /// Handle representing an active agent runner task with its associated TaskId for race-free eviction.
 #[derive(Debug, Clone)]
@@ -54,9 +113,15 @@ pub struct CommunicationHub {
     /// Pending Oversight entries awaiting human decision.
     pub oversight_queue: DashMap<String, OversightEntry>,
     /// Resolvers for pending oversight promises.
-    pub oversight_resolvers: DashMap<String, oneshot::Sender<bool>>,
+    pub oversight_resolvers: DashMap<String, oneshot::Sender<OversightResolution>>,
     /// Captured guidance/answers from operator decisions on pending oversight entries.
     pub oversight_answers: DashMap<String, String>,
+    /// Ephemeral mission-scoped approval leases keyed by `mission_id`.
+    pub mission_leases: DashMap<String, Vec<MissionCapabilityLease>>,
+    /// Bounded FIFO live steering directives keyed by `agent_id`.
+    pub steering_queues: DashMap<String, VecDeque<SteeringDirective>>,
+    /// Resolvers for missions paused on an active escalation (e.g. budget top-up).
+    pub escalation_resolvers: DashMap<String, oneshot::Sender<EscalationResolution>>,
     /// Active AbortHandles and TaskIds for running agents, allowing for definitive task cancellation and safe eviction.
     pub active_runners: DashMap<String, RunnerHandle>,
     /// Retains received usage and owning run identity through cancellation/storage failures.
@@ -68,9 +133,5 @@ pub struct CommunicationHub {
     /// Monotonic sequence counter for outbound engine events.
     pub event_sequence: std::sync::atomic::AtomicU64,
 }
-
-
-
-
 
 // Metadata: [comm]

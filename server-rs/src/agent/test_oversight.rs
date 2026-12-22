@@ -81,7 +81,7 @@ async fn test_e2e_oversight_approval_loop() {
 
     // 5. Simulate the UI approval event
     if let Some((_, tx)) = state.comms.oversight_resolvers.remove(&entry_id) {
-        let _ = tx.send(true); // Approve
+        let _ = tx.send(crate::state::hubs::comm::OversightResolution::approved()); // Approve
     }
 
     // 6. Verify the result
@@ -117,7 +117,7 @@ async fn test_e2e_oversight_approval_loop() {
     }
 
     if let Some((_, tx)) = state.comms.oversight_resolvers.remove(&entry_id_rej) {
-        let _ = tx.send(false); // Reject
+        let _ = tx.send(crate::state::hubs::comm::OversightResolution::rejected()); // Reject
     }
 
     let approved_rej = handle_rej.await.unwrap().expect("submit_oversight failed");

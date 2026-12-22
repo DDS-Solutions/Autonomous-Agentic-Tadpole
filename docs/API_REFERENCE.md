@@ -66,6 +66,7 @@ Successful agent deletion commits dependent database cleanup before removing the
 | `POST` | `/v1/agents/{id}/skills/{skill_id}/subscribe` | `routes::agentic_engine::subscribe_skill` | Protected |
 | `GET` | `/v1/agents/{id}/status-ledger` | `routes::agentic_engine::get_status_ledger` | Protected |
 | `PUT` | `/v1/agents/{id}/status-ledger` | `routes::agentic_engine::update_status_ledger` | Protected |
+| `POST` | `/v1/agents/{id}/steer` | `routes::agent::steer_agent` | Protected |
 | `POST` | `/v1/agents/{id}/tasks` | `routes::agent::send_task` | Protected |
 | `POST` | `/v1/agents/{id}/tasks/{task_id}/claim` | `routes::agentic_engine::claim_task` | Protected |
 | `POST` | `/v1/agents/{id}/tasks/{task_id}/receipts` | `routes::agentic_engine::post_receipt` | Protected |
@@ -202,6 +203,9 @@ Successful agent deletion commits dependent database cleanup before removing the
 | `GET` | `/v1/missions` | `routes::missions::get_missions_catalog` | Protected |
 | `GET` | `/v1/missions/{id}/dossier` | `routes::missions::get_mission_dossier` | Protected |
 | `POST` | `/v1/missions/{id}/pin` | `routes::missions::toggle_mission_pin` | Protected |
+| `GET` | `/v1/missions/{id}/worktrees` | `routes::missions::list_worktree_proposals` | Protected |
+| `POST` | `/v1/missions/{id}/worktrees/{proposal_id}/discard` | `routes::missions::discard_worktree_proposal` | Protected |
+| `POST` | `/v1/missions/{id}/worktrees/{proposal_id}/merge` | `routes::missions::merge_worktree_proposal` | Protected |
 
 ## Model Manager
 
@@ -223,6 +227,8 @@ Successful agent deletion commits dependent database cleanup before removing the
 
 | Method | Path | Handler | Notes |
 | --- | --- | --- | --- |
+| `GET` | `/v1/oversight/escalations` | `routes::oversight::list_escalations` | Protected |
+| `POST` | `/v1/oversight/escalations/{id}/resolve` | `routes::oversight::resolve_escalation` | Protected |
 | `GET` | `/v1/oversight/ledger` | `routes::oversight::get_ledger` | Protected |
 | `GET` | `/v1/oversight/pending` | `routes::oversight::get_pending` | Protected |
 | `GET` | `/v1/oversight/security/audit-trail` | `routes::oversight::get_audit_trail` | Protected |
@@ -232,6 +238,10 @@ Successful agent deletion commits dependent database cleanup before removing the
 | `PUT` | `/v1/oversight/security/missions/{id}/quota` | `routes::oversight::update_mission_quota` | Protected |
 | `GET` | `/v1/oversight/security/policies` | `routes::oversight::get_policies` | Protected |
 | `PUT` | `/v1/oversight/security/policies` | `routes::oversight::update_policy` | Protected |
+| `POST` | `/v1/oversight/security/policies/simulate` | `routes::oversight::simulate_policy` | Protected |
+| `GET` | `/v1/oversight/security/policy-rules` | `routes::oversight::get_policy_rules` | Protected |
+| `PUT` | `/v1/oversight/security/policy-rules` | `routes::oversight::upsert_policy_rule` | Protected |
+| `DELETE` | `/v1/oversight/security/policy-rules/{id}` | `routes::oversight::delete_policy_rule` | Protected |
 | `GET` | `/v1/oversight/security/quotas` | `routes::oversight::get_security_quotas` | Protected |
 | `PUT` | `/v1/oversight/security/quotas/{id}` | `routes::oversight::update_agent_quota` | Protected |
 | `GET` | `/v1/oversight/settings` | `routes::oversight::get_settings` | Protected |
@@ -268,6 +278,7 @@ Successful agent deletion commits dependent database cleanup before removing the
 | `GET` | `/v1/sovereign/missions/{id}/leaves` | `routes::sovereign_state::get_mission_leaves` | Protected |
 | `POST` | `/v1/sovereign/missions/{id}/nodes` | `routes::sovereign_state::append_session_node` | Protected |
 | `GET` | `/v1/sovereign/missions/{id}/nodes/{leaf_id}/history` | `routes::sovereign_state::get_session_history` | Protected |
+| `POST` | `/v1/sovereign/missions/{id}/nodes/{node_id}/replay` | `routes::sovereign_state::replay_from_node` | Protected |
 | `POST` | `/v1/sovereign/missions/{id}/nodes/{node_id}/revert` | `routes::sovereign_state::revert_to_node` | Protected |
 
 ## System

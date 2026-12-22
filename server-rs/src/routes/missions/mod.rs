@@ -17,6 +17,7 @@ pub mod dossier;
 pub mod merkle;
 pub mod models;
 pub mod pin;
+pub mod worktrees;
 #[cfg(test)]
 pub mod tests;
 
@@ -53,6 +54,12 @@ pub use dossier::{
 
 // Re-export pin handler
 pub use pin::toggle_mission_pin;
+
+// Re-export worktree merge-gate handlers
+pub use worktrees::{
+    discard_worktree_proposal, list_worktree_proposals, merge_worktree_proposal,
+    WorktreeProposalView,
+};
 
 // Metadata: [missions]
 

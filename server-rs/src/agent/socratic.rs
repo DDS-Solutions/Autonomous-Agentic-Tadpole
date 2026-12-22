@@ -306,6 +306,117 @@ impl SocraticContextEnvelope {
     }
 }
 
+/// Strips paired `SOCRATIC_GATE_ENVELOPE` blocks and any closed or unclosed HTML comments in O(n)
+/// time, then extracts a clean single-line mission title truncated to `max_chars`.
+pub fn extract_mission_title(raw: &str, max_chars: usize) -> String {
+    let lower = raw.to_ascii_lowercase();
+    let mut after_comments = String::with_capacity(raw.len());
+    let mut cursor = 0usize;
+    let mut no_more_closing_envelopes = false;
+
+    while cursor < raw.len() {
+        let Some(rel_start) = lower[cursor..].find("<!--") else {
+            after_comments.push_str(&raw[cursor..]);
+            break;
+        };
+        let start = cursor + rel_start;
+        after_comments.push_str(&raw[cursor..start]);
+        after_comments.push(' ');
+
+        let after_open = lower[start + 4..].trim_start();
+        if !no_more_closing_envelopes && after_open.starts_with("socratic_gate_envelope") {
+            let mut scan = start + 4;
+            let mut matched_close_end = None;
+            while scan < raw.len() {
+                let Some(rel_next) = lower[scan..].find("<!--") else {
+                    break;
+                };
+                let next_comment = scan + rel_next;
+                if lower[next_comment + 4..]
+                    .trim_start()
+                    .starts_with("/socratic_gate_envelope")
+                {
+                    if let Some(rel_end) = lower[next_comment + 4..].find("-->") {
+                        matched_close_end = Some(next_comment + 4 + rel_end + 3);
+                    }
+                    break;
+                }
+                scan = next_comment + 4;
+            }
+            if let Some(close_end) = matched_close_end {
+                cursor = close_end;
+                continue;
+            }
+            no_more_closing_envelopes = true;
+        }
+
+        if let Some(rel_end) = lower[start + 4..].find("-->") {
+            cursor = start + 4 + rel_end + 3;
+        } else {
+            break;
+        }
+    }
+
+    for raw_line in after_comments.lines() {
+        let trimmed = raw_line
+            .trim()
+            .trim_start_matches(['#', '>', '*', '-', ' ', '\t']);
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cleaned_line = strip_mission_objective_prefix(trimmed);
+        let collapsed: String = cleaned_line
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let Some(first_alnum) = collapsed
+            .char_indices()
+            .find(|(_, c)| c.is_alphanumeric())
+            .map(|(idx, _)| idx)
+        else {
+            continue;
+        };
+        if collapsed[first_alnum..]
+            .to_ascii_lowercase()
+            .starts_with("pre-injected socratic context contract")
+        {
+            continue;
+        }
+        if max_chars == 0 {
+            return String::from("Untitled Sovereign Mission");
+        }
+        let mut chars = collapsed.chars();
+        let snippet: String = chars.by_ref().take(max_chars).collect();
+        return if chars.next().is_some() {
+            format!("{}...", snippet.trim_end())
+        } else {
+            snippet
+        };
+    }
+
+    String::from("Untitled Sovereign Mission")
+}
+
+fn strip_mission_objective_prefix(line: &str) -> &str {
+    let Some(idx) = line
+        .char_indices()
+        .find(|(_, c)| c.is_alphanumeric())
+        .map(|(i, _)| i)
+    else {
+        return line;
+    };
+    let rest = &line[idx..];
+    let lower = rest.to_ascii_lowercase();
+    if let Some(after_mission) = lower.strip_prefix("mission") {
+        let ws_len = after_mission.len() - after_mission.trim_start().len();
+        if ws_len > 0 && after_mission[ws_len..].starts_with("objective:") {
+            let prefix_byte_len = "mission".len() + ws_len + "objective:".len();
+            return rest[prefix_byte_len..].trim_start();
+        }
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -384,6 +495,43 @@ mod tests {
         assert!(!read_only_envelope.scope_contract.mutation_allowed);
         assert!(!read_only_envelope.scope_contract.database_mutation_allowed);
         assert!(read_only_envelope.scope_contract.blast_radius_description.contains("Read-Only"));
+    }
+
+    #[test]
+    fn test_extract_mission_title_strips_socratic_envelope_and_comments() {
+        let envelope = SocraticContextEnvelope::compile(
+            "alpha",
+            "Alpha",
+            "commander",
+            "Security Audit",
+            None,
+            None,
+            None,
+            false,
+        );
+        let injected = envelope.inject_into_prompt("### 🛡️ MISSION OBJECTIVE: Harden auth routes\nDEPARTMENT: Security");
+        assert_eq!(extract_mission_title(&injected, 80), "Harden auth routes");
+
+        // Unclosed comment and truncated boilerplate fall back cleanly
+        assert_eq!(
+            extract_mission_title("<!-- SOCRATIC_GATE_ENVELOPE: P...", 80),
+            "Untitled Sovereign Mission"
+        );
+        assert_eq!(
+            extract_mission_title("<!-- SOCRATIC_GATE_ENVELOPE: PRE-CLEARED -->\n### 🛡️...", 80),
+            "Untitled Sovereign Mission"
+        );
+
+        // Truncates cleanly only when exceeding max_chars
+        assert_eq!(extract_mission_title("Short title", 50), "Short title");
+        assert_eq!(
+            extract_mission_title("A very long mission title that should be truncated cleanly", 20),
+            "A very long mission..."
+        );
+
+        // Adversarial repeated comment input runs in linear time
+        let flood = "<!--".repeat(10_000);
+        assert_eq!(extract_mission_title(&flood, 80), "Untitled Sovereign Mission");
     }
 }
 

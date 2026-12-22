@@ -701,6 +701,26 @@ pub async fn delete_agent_cascade(pool: &SqlitePool, agent_id: &str) -> Result<(
         .execute(&mut *tx)
         .await?;
 
+    // H-4: Capture physical worktree paths/branches before deleting rows so disk/branch cleanup runs after commit
+    let worktrees_to_cleanup: Vec<(String, String)> = sqlx::query_as(
+        "SELECT worktree_path, branch_name FROM worktree_proposals \
+         WHERE agent_id = ?1 OR mission_id IN (SELECT id FROM mission_history WHERE agent_id = ?1)",
+    )
+    .bind(agent_id)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap_or_default();
+
+    sqlx::query("DELETE FROM worktree_proposals WHERE agent_id = ?1 OR mission_id IN (SELECT id FROM mission_history WHERE agent_id = ?1)")
+        .bind(agent_id)
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("DELETE FROM oversight_escalations WHERE agent_id = ?1 OR mission_id IN (SELECT id FROM mission_history WHERE agent_id = ?1)")
+        .bind(agent_id)
+        .execute(&mut *tx)
+        .await?;
+
     // 2. Delete parent missions referencing agent_id
     sqlx::query("DELETE FROM mission_history WHERE agent_id = ?")
         .bind(agent_id)
@@ -756,6 +776,29 @@ pub async fn delete_agent_cascade(pool: &SqlitePool, agent_id: &str) -> Result<(
         .await?;
 
     tx.commit().await?;
+
+    if !worktrees_to_cleanup.is_empty() {
+        let fallback_root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let _ = tokio::task::spawn_blocking(move || {
+            for (wt_path_str, branch_name) in worktrees_to_cleanup {
+                let wt_path = std::path::PathBuf::from(&wt_path_str);
+                let repo_root = wt_path
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .and_then(|p| p.parent())
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| fallback_root.clone());
+                crate::adapter::worktree::WorktreeSandbox::cleanup_paths(
+                    &repo_root,
+                    &wt_path,
+                    &branch_name,
+                    None,
+                );
+            }
+        })
+        .await;
+    }
+
     Ok(())
 }
 

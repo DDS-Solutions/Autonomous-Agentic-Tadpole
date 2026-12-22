@@ -71,6 +71,74 @@ impl SwarmReaper {
             tracing::warn!("⚠️ [Reaper] Idle agent hibernation sweep encountered error: {:?}", e);
         }
 
+        // 0c. Stale Worktree Proposal TTL Sweep (>24h open proposals, serialized with worktree_merge_lock)
+        {
+            let _merge_guard = state.resources.worktree_merge_lock.lock().await;
+            if let Ok(stale_wts) = sqlx::query_as::<_, (String, String, String)>(
+                "SELECT id, branch_name, worktree_path FROM worktree_proposals \
+                 WHERE status = 'open' AND created_at < datetime('now', '-24 hours')",
+            )
+            .fetch_all(pool)
+            .await
+            {
+                for (proposal_id, branch_name, worktree_path) in stale_wts {
+                    let res = sqlx::query(
+                        "UPDATE worktree_proposals SET status = 'discarded', resolved_at = CURRENT_TIMESTAMP, resolved_by = 'reaper-ttl' WHERE id = ? AND status = 'open'",
+                    )
+                    .bind(&proposal_id)
+                    .execute(pool)
+                    .await;
+                    if res.is_ok_and(|r| r.rows_affected() > 0) {
+                        let repo_root = state.base_dir.clone();
+                        let wt_path = std::path::PathBuf::from(worktree_path);
+                        let git_bin = state.resources.git_path.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            crate::adapter::worktree::WorktreeSandbox::cleanup_paths(
+                                &repo_root,
+                                &wt_path,
+                                &branch_name,
+                                git_bin.as_deref(),
+                            );
+                        })
+                        .await;
+                    }
+                }
+            }
+
+            // H-4: Sweep orphan `.tmp/worktrees/*` directories older than 24h without a DB row
+            let orphan_dir = state.base_dir.join(".tmp").join("worktrees");
+            if orphan_dir.exists() {
+                let repo_root = state.base_dir.clone();
+                let git_bin = state.resources.git_path.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    let cutoff = std::time::SystemTime::now()
+                        .checked_sub(std::time::Duration::from_secs(24 * 3600));
+                    if let (Ok(entries), Some(cutoff_time)) = (std::fs::read_dir(&orphan_dir), cutoff) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            if path.is_dir() {
+                                let is_stale = entry
+                                    .metadata()
+                                    .and_then(|m| m.modified())
+                                    .is_ok_and(|mtime| mtime < cutoff_time);
+                                if is_stale {
+                                    let task_id = entry.file_name().to_string_lossy().to_string();
+                                    let branch_name = format!("agent-worktree-{}", task_id);
+                                    crate::adapter::worktree::WorktreeSandbox::cleanup_paths(
+                                        &repo_root,
+                                        &path,
+                                        &branch_name,
+                                        git_bin.as_deref(),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                })
+                .await;
+            }
+        }
+
         // 1. Identify candidate missions for reaping
         let missions: Vec<(String,)> = sqlx::query_as(
             "SELECT id FROM mission_history 
@@ -128,12 +196,38 @@ impl SwarmReaper {
             sqlx::query("DELETE FROM agent_directives WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
             sqlx::query("DELETE FROM peer_reviews WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
             sqlx::query("DELETE FROM mission_nodes WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
+            let mission_worktrees: Vec<(String, String)> = sqlx::query_as(
+                "SELECT worktree_path, branch_name FROM worktree_proposals WHERE mission_id = ?",
+            )
+            .bind(&mission_id)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap_or_default();
+
             sqlx::query("DELETE FROM mission_checkpoints WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
             sqlx::query("DELETE FROM file_revisions WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
+            sqlx::query("DELETE FROM worktree_proposals WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
+            sqlx::query("DELETE FROM oversight_escalations WHERE mission_id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
             
             sqlx::query("DELETE FROM mission_history WHERE id = ?").bind(&mission_id).execute(&mut *tx).await.map_err(AppError::Sqlx)?;
 
             tx.commit().await.map_err(AppError::Sqlx)?;
+
+            if !mission_worktrees.is_empty() {
+                let repo_root = state.base_dir.clone();
+                let git_bin = state.resources.git_path.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    for (wt_path_str, branch_name) in mission_worktrees {
+                        crate::adapter::worktree::WorktreeSandbox::cleanup_paths(
+                            &repo_root,
+                            std::path::Path::new(&wt_path_str),
+                            &branch_name,
+                            git_bin.as_deref(),
+                        );
+                    }
+                })
+                .await;
+            }
 
             // 4. Clear stale active_mission pointers from in-memory registry (II-04)
             // Prevents agents that remain live from holding a dangling DB reference.

@@ -941,6 +941,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/{id}/steer:
+    post:
+      tags: [agents]
+      summary: "Steer agent"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SteerAgentPayload'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/agents/{id}/tasks:
     post:
       tags: [agents]
@@ -3042,6 +3088,128 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/missions/{id}/worktrees:
+    get:
+      tags: [missions]
+      summary: "List worktree proposals"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/missions/{id}/worktrees/{proposal_id}/discard:
+    post:
+      tags: [missions]
+      summary: "Discard worktree proposal"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: proposal_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/missions/{id}/worktrees/{proposal_id}/merge:
+    post:
+      tags: [missions]
+      summary: "Merge worktree proposal"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: proposal_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/model-manager/model-store/catalog:
     get:
       tags: [model-manager]
@@ -3366,6 +3534,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/oversight/escalations:
+    get:
+      tags: [oversight]
+      summary: "List escalations"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/oversight/escalations/{id}/resolve:
+    post:
+      tags: [oversight]
+      summary: "Resolve escalation"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveEscalationPayload'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/oversight/ledger:
     get:
       tags: [oversight]
@@ -3591,6 +3828,132 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         "403":
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/oversight/security/policies/simulate:
+    post:
+      tags: [oversight]
+      summary: "Simulate policy"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulatePolicyPayload'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/oversight/security/policy-rules:
+    get:
+      tags: [oversight]
+      summary: "Get policy rules"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    put:
+      tags: [oversight]
+      summary: "Upsert policy rule"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertPolicyRulePayload'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/oversight/security/policy-rules/{id}:
+    delete:
+      tags: [oversight]
+      summary: "Delete policy rule"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
           content:
             application/json:
               schema:
@@ -4521,6 +4884,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/sovereign/missions/{id}/nodes/{node_id}/replay:
+    post:
+      tags: [sovereign]
+      summary: "Replay from node"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: node_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplayNodeRequest'
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        "404":
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/sovereign/missions/{id}/nodes/{node_id}/revert:
     post:
       tags: [sovereign]
@@ -4848,6 +5261,10 @@ components:
         pathBoundary: { type: string, nullable: true }
         budgetUsd: { type: number }
         deliveryTarget: { type: string, nullable: true }
+        requiredChecks:
+          type: array
+          nullable: true
+          items: { type: string, enum: [cargo_check, npm_lint, npm_test, parity_guard, security_scan] }
     TaskPayload:
       type: object
       required: [message]
@@ -4862,6 +5279,7 @@ components:
         budget_usd: { type: number, nullable: true }
         safe_mode: { type: boolean, nullable: true }
         execution_mode: { type: string, enum: [chat, plan, swarm], nullable: true }
+        isolated_worktree: { type: boolean, nullable: true }
         recent_findings: { type: string, nullable: true }
         enabled_skills:
           type: array
@@ -5040,7 +5458,50 @@ components:
       type: object
       required: [decision]
       properties:
-        decision: { type: string }
+        decision: { type: string, enum: [approved, rejected] }
+        answer: { type: string, nullable: true }
+        scope: { type: string, enum: [once, mission], nullable: true }
+        edited_params: { type: object, nullable: true, additionalProperties: true }
+    SteerAgentPayload:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        priority: { type: string, enum: [normal, urgent], nullable: true }
+    ReplayNodeRequest:
+      type: object
+      properties:
+        steering_prompt: { type: string, nullable: true }
+    UpsertPolicyRulePayload:
+      type: object
+      required: [id, tool_pattern, action]
+      properties:
+        id: { type: string }
+        priority: { type: integer }
+        tool_pattern: { type: string }
+        path_glob: { type: string, nullable: true }
+        agent_id: { type: string, nullable: true }
+        action: { type: string, enum: [allow, prompt, dual_control, deny] }
+        require_admin: { type: boolean }
+        require_aletheia: { type: boolean }
+        max_cost_usd: { type: number, nullable: true }
+        enabled: { type: boolean }
+        description: { type: string, nullable: true }
+    SimulatePolicyPayload:
+      type: object
+      required: [tool_name]
+      properties:
+        tool_name: { type: string }
+        path: { type: string, nullable: true }
+        agent_id: { type: string, nullable: true }
+        estimated_cost_usd: { type: number, nullable: true }
+    ResolveEscalationPayload:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [resume, abort, top_up_budget, reassign] }
+        notes: { type: string, nullable: true }
+        top_up_usd: { type: number, nullable: true }
     SymbolNode:
       type: object
       required: [name, path, kind, signature, start_line, end_line, tokens]

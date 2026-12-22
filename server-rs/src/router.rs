@@ -203,6 +203,18 @@ fn build_missions_routes() -> Router<Arc<AppState>> {
         .route("/", get(routes::missions::get_missions_catalog))
         .route("/{id}/dossier", get(routes::missions::get_mission_dossier))
         .route("/{id}/pin", post(routes::missions::toggle_mission_pin))
+        .route(
+            "/{id}/worktrees",
+            get(routes::missions::list_worktree_proposals),
+        )
+        .route(
+            "/{id}/worktrees/{proposal_id}/merge",
+            post(routes::missions::merge_worktree_proposal),
+        )
+        .route(
+            "/{id}/worktrees/{proposal_id}/discard",
+            post(routes::missions::discard_worktree_proposal),
+        )
 }
 
 fn build_cas_routes() -> Router<Arc<AppState>> {
@@ -219,6 +231,10 @@ fn build_sovereign_routes() -> Router<Arc<AppState>> {
         .route(
             "/missions/{id}/nodes/{node_id}/revert",
             post(routes::sovereign_state::revert_to_node),
+        )
+        .route(
+            "/missions/{id}/nodes/{node_id}/replay",
+            post(routes::sovereign_state::replay_from_node),
         )
         .route(
             "/missions/{id}/leaves",
@@ -265,6 +281,7 @@ fn build_agent_routes() -> Router<Arc<AppState>> {
         .route("/{id}/reset", post(routes::agent::reset_agent))
         .route("/{id}/pause", post(routes::agent::pause_agent))
         .route("/{id}/resume", post(routes::agent::resume_agent))
+        .route("/{id}/steer", post(routes::agent::steer_agent))
         .route("/{id}/mission", post(routes::agent::sync_mission))
         .route("/{id}/memories", build_agent_memory_route())
         .route(
@@ -349,6 +366,23 @@ fn build_oversight_routes() -> Router<Arc<AppState>> {
         )
         .route("/security/policies", get(routes::oversight::get_policies))
         .route("/security/policies", put(routes::oversight::update_policy))
+        .route(
+            "/security/policy-rules",
+            get(routes::oversight::get_policy_rules).put(routes::oversight::upsert_policy_rule),
+        )
+        .route(
+            "/security/policy-rules/{id}",
+            axum::routing::delete(routes::oversight::delete_policy_rule),
+        )
+        .route(
+            "/security/policies/simulate",
+            post(routes::oversight::simulate_policy),
+        )
+        .route("/escalations", get(routes::oversight::list_escalations))
+        .route(
+            "/escalations/{id}/resolve",
+            post(routes::oversight::resolve_escalation),
+        )
 }
 
 fn build_infra_routes() -> Router<Arc<AppState>> {

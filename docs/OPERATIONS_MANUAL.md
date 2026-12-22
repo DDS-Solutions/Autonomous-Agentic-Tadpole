@@ -158,6 +158,26 @@ The Browser Sentinel is managed and monitored directly through the **Governance*
 
 3. **Manual Trigger & Emergency Reset**:
    - **Run Audit Now**: Bypasses the 25-second idle interval to immediately audit the current DOM for broken surfaces, error alerts, or high entropy.
+
+### Operating Command & Governance v2 Controls
+
+1. **Decision-Rich Oversight & Dual-Control Triage (`/oversight`)**:
+   - Pending actions display unified diffs, blast-radius callers, impacted tests, and budget context (`Oversight_Decision_Card`).
+   - Low-risk non-dual-control actions support **Approve for Mission** (ephemeral mission capability lease auto-cleared on mission exit) and steerable rejections (**Reject & Steer**).
+   - Dual-control items (`dual_control_required = 1`, persisted in SQLite across restarts) require `Admin` scope, exclude single-key `a` / batch approve, and disallow mission leases.
+2. **Declarative Policy-as-Code & Dry-Run Simulator (`/governance`)**:
+   - Manage prioritized glob rules via `GET/PUT /v1/oversight/security/policy-rules` and `DELETE /v1/oversight/security/policy-rules/{id}` (`Admin`).
+   - Test any `(tool_name, path, agent_id, estimated_cost_usd)` tuple with zero DB or audit side effects via `POST /v1/oversight/security/policies/simulate` (`ReadOnly`+ accessible).
+3. **Isolated Git Worktree Diff Review & Merge Gate (`/oversight` and `/missions`)**:
+   - Dispatch engineering missions with `isolated_worktree: true` (blocked in Chat/Plan/Safe/SMB planes per FR-11).
+   - Inspect branch diffs in `Worktree_Diff_Panel`, then click **Approve & Merge** (`POST /v1/missions/{id}/worktrees/{proposal_id}/merge`, `Admin`, requires clean main working tree) or **Discard** (`Operator`). Stale open worktrees older than 24h are reaped automatically by `SwarmReaper`.
+4. **Live Mid-Flight Steering, CAS Branch Replay & Mandate DoD (`/missions`)**:
+   - Steer running agents without restart via `Mission_Control_Bar` (`POST /v1/agents/{id}/steer`, max 16 queued, 8 KiB cap).
+   - Revert or fork-and-replay from any historical CAS session leaf via `Mission_Scorecard` (`POST /v1/sovereign/missions/{id}/nodes/{node_id}/replay`).
+   - Attach allowlisted `Mandate.requiredChecks` (`cargo_check`, `npm_lint`, `npm_test`, `parity_guard`, `security_scan`) to gate `complete_mission` and populate `mandate_scorecard` in mission dossiers.
+5. **Structured Escalations & Pausable Budget Envelopes (`/oversight`)**:
+   - Review `budget_envelope`, `doom_loop`, `file_lease_conflict`, and `verifier_disagreement` briefs in `Escalation_Brief_Panel` (`GET /v1/oversight/escalations`).
+   - Resolve with `POST /v1/oversight/escalations/{id}/resolve` (`top_up_budget` requires `Admin` scope and propagates live to the paused runner via `budget_limit_micro_usd`).
    - **Reset**: Purges all WebGPU buffers, cleans pipeline caches, and forces re-initialization of the model runtime without reloading the browser tab.
 
 4. **Deterministic Pre-Flight DLP Shield**:

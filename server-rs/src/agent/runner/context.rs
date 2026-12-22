@@ -100,9 +100,9 @@ impl AgentRunner {
             }
         }
 
-        // 4. Resolve Workspace Root
-        let workspace_root = self.resolve_workspace_paths(payload.cluster_id.as_deref())?;
-        let fs_adapter = crate::adapter::filesystem::FilesystemAdapter::new(workspace_root.clone());
+        // 4. Resolve Workspace Root (optionally isolated inside a Git Worktree Sandbox)
+        let mut workspace_root = self.resolve_workspace_paths(payload.cluster_id.as_deref())?;
+        let mut worktree_sandbox: Option<crate::adapter::worktree::WorktreeSandbox> = None;
 
         // 5. Capability Merging & Security Gates
         let mut skills = resolved_config.skills.clone().unwrap_or_else(|| a.capabilities.skills.clone());
@@ -162,6 +162,35 @@ impl AgentRunner {
                 &mut workflows,
             );
         }
+
+        // Phase 3: Isolated Git Worktree binding (FR-11 enforced)
+        if payload.isolated_worktree == Some(true) {
+            if safe_mode
+                || accept_mode == crate::agent::types::AcceptMode::Observe
+                || execution_plane == crate::agent::types::ExecutionPlane::SmbDigitalTwin
+            {
+                return Err(AppError::Forbidden(
+                    "Isolated Git worktrees are prohibited in safe/observe mode and SMB Digital Twin plane (FR-11)".to_string(),
+                ));
+            }
+            let repo_root = self.state.base_dir.clone();
+            let wt_task_id = mission_id.to_string();
+            let git_bin = self.state.resources.git_path.clone();
+            let sandbox = tokio::task::spawn_blocking(move || {
+                crate::adapter::worktree::WorktreeSandbox::create_with_git(
+                    &repo_root,
+                    &wt_task_id,
+                    git_bin,
+                )
+            })
+            .await
+            .map_err(|e| {
+                AppError::InternalServerError(format!("Worktree setup worker panicked: {}", e))
+            })??;
+            workspace_root = sandbox.worktree_path.clone();
+            worktree_sandbox = Some(sandbox);
+        }
+        let fs_adapter = crate::adapter::filesystem::FilesystemAdapter::new(workspace_root.clone());
 
         // 6. Mission Financials
         let (budget_usd, current_cost_usd) = if execution_mode.creates_mission()
@@ -253,6 +282,14 @@ impl AgentRunner {
                     crate::agent::swarm_orchestrator::MissionHandle::new(mission_id)
                 }
             },
+            worktree_sandbox,
+            budget_limit_micro_usd: {
+                let initial_cap = if budget_usd > 0.0 { budget_usd } else { 10.0 };
+                std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
+                    (initial_cap.max(0.0) * 1_000_000.0).round() as u64,
+                ))
+            },
+            seed_history: None,
         })
     }
 

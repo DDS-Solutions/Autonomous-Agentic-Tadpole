@@ -102,7 +102,7 @@ async fn test_mandatory_oversight_gate() {
                 println!("[DEBUG TEST] Found resolver for entry: {}", entry_id);
                 if let Some((_, tx)) = state_clone.comms.oversight_resolvers.remove(&entry_id) {
                     println!("[DEBUG TEST] Sending approval for entry: {}", entry_id);
-                    let _ = tx.send(true);
+                    let _ = tx.send(crate::state::hubs::comm::OversightResolution::approved());
                     return;
                 }
             }
@@ -199,7 +199,7 @@ async fn test_mandatory_oversight_rejection() {
                 println!("[DEBUG TEST] Found resolver for entry: {}", entry_id);
                 if let Some((_, tx)) = state_clone.comms.oversight_resolvers.remove(&entry_id) {
                     println!("[DEBUG TEST] Sending rejection for entry: {}", entry_id);
-                    let _ = tx.send(false);
+                    let _ = tx.send(crate::state::hubs::comm::OversightResolution::rejected());
                     return;
                 }
             }

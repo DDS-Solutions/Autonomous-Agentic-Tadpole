@@ -506,6 +506,126 @@ pub async fn resume_agent(
     Ok(Json(serde_json::json!({ "status": "ok" })))
 }
 
+#[derive(serde::Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SteerAgentPayload {
+    pub message: String,
+    #[serde(default)]
+    pub priority: Option<String>,
+}
+
+const MAX_STEERING_QUEUE_LEN: usize = 16;
+const MAX_STEERING_MESSAGE_BYTES: usize = 8 * 1024;
+
+/// POST /v1/agents/{id}/steer
+///
+/// Enqueues a non-destructive live steering directive for an active agent runner.
+/// The directive is drained and injected at the top of the agent's next reasoning turn.
+#[tracing::instrument(
+    skip(principal, state, payload),
+    fields(agent_id = %agent_id, operator = %principal.id),
+    name = "agent_gateway::steer"
+)]
+pub async fn steer_agent(
+    principal: crate::routes::oversight::principal::OversightPrincipal,
+    Path(agent_id): Path<String>,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<SteerAgentPayload>,
+) -> Result<impl IntoResponse, AppError> {
+    let actor = principal.ensure_authenticated()?.to_string();
+    let message = payload.message.trim();
+    if message.is_empty() {
+        return Err(AppError::BadRequest(
+            "Steering message cannot be empty".to_string(),
+        ));
+    }
+    if message.len() > MAX_STEERING_MESSAGE_BYTES {
+        return Err(AppError::BadRequest(format!(
+            "Steering message exceeds maximum size of {} bytes",
+            MAX_STEERING_MESSAGE_BYTES
+        )));
+    }
+    let priority = payload
+        .priority
+        .as_deref()
+        .unwrap_or("normal")
+        .trim()
+        .to_lowercase();
+    if !matches!(priority.as_str(), "normal" | "urgent") {
+        return Err(AppError::BadRequest(
+            "Steering priority must be 'normal' or 'urgent'".to_string(),
+        ));
+    }
+
+    if !state.registry.agents.contains_key(&agent_id) {
+        return Err(AppError::NotFound(format!("Agent '{}' not found", agent_id)));
+    }
+    if !state.comms.active_runners.contains_key(&agent_id) {
+        return Err(AppError::Conflict(format!(
+            "Agent '{}' is not currently executing an active mission",
+            agent_id
+        )));
+    }
+
+    let queued_len = {
+        let mut queue = state
+            .comms
+            .steering_queues
+            .entry(agent_id.clone())
+            .or_default();
+        if queue.len() >= MAX_STEERING_QUEUE_LEN {
+            return Err(AppError::Conflict(format!(
+                "Steering queue for agent '{}' is full (max {} directives)",
+                agent_id, MAX_STEERING_QUEUE_LEN
+            )));
+        }
+        queue.push_back(crate::state::hubs::comm::SteeringDirective {
+            id: uuid::Uuid::new_v4().to_string(),
+            message: message.to_string(),
+            priority: priority.clone(),
+            issued_by: actor.clone(),
+            created_at: chrono::Utc::now(),
+        });
+        queue.len()
+    };
+
+    let redacted_msg = state.security.secret_redactor.redact(message);
+    let _ = state
+        .security
+        .audit_trail
+        .record(
+            &agent_id,
+            None,
+            Some(&actor),
+            "agent_steered",
+            &serde_json::json!({
+                "agent_id": agent_id,
+                "priority": priority,
+                "message": redacted_msg,
+                "submitted_by": actor
+            })
+            .to_string(),
+        )
+        .await;
+
+    state.emit_event(serde_json::json!({
+        "type": "agent:steered",
+        "agent_id": agent_id,
+        "priority": priority,
+        "message": redacted_msg,
+        "queued": queued_len
+    }));
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({
+            "status": "queued",
+            "agent_id": agent_id,
+            "queued": queued_len
+        })),
+    ))
+}
+
 
 /// POST /agents/:id/reset
 ///
@@ -847,6 +967,57 @@ mod tests {
         let json_snake = r#"{"message": "hello", "auto_resume": true}"#;
         let payload_snake: TaskPayload = serde_json::from_str(json_snake).unwrap();
         assert_eq!(payload_snake.auto_resume, Some(true));
+    }
+
+    #[tokio::test]
+    async fn test_steer_agent_requires_active_runner_and_queues_directive() {
+        let state = Arc::new(AppState::new_minimal_mock().await);
+        let mut agent = EngineAgent::default();
+        agent.identity.id = "steer-agent".to_string();
+        state.registry.agents.insert("steer-agent".to_string(), agent);
+        let op = crate::routes::oversight::principal::OversightPrincipal::with_scope(
+            "op-steer",
+            crate::middleware::auth::OperatorScope::Operator,
+        );
+
+        // 1. Idle agent -> 409 Conflict
+        let idle_err = steer_agent(
+            op.clone(),
+            Path("steer-agent".to_string()),
+            State(state.clone()),
+            Json(SteerAgentPayload {
+                message: "Focus on tests".to_string(),
+                priority: Some("urgent".to_string()),
+            }),
+        )
+        .await
+        .err()
+        .expect("Steering an idle agent must return Conflict");
+        assert!(matches!(idle_err, AppError::Conflict(_)));
+
+        // 2. Active runner -> 202 Accepted and queued in steering_queues
+        let task = tokio::spawn(std::future::pending::<()>());
+        state.comms.active_runners.insert(
+            "steer-agent".to_string(),
+            crate::state::hubs::comm::RunnerHandle::new(task.abort_handle(), task.id()),
+        );
+
+        let ok = steer_agent(
+            op,
+            Path("steer-agent".to_string()),
+            State(state.clone()),
+            Json(SteerAgentPayload {
+                message: "Focus on unit tests first".to_string(),
+                priority: Some("urgent".to_string()),
+            }),
+        )
+        .await;
+        assert!(ok.is_ok());
+        assert_eq!(
+            state.comms.steering_queues.get("steer-agent").map(|q| q.len()),
+            Some(1)
+        );
+        task.abort();
     }
 }
 

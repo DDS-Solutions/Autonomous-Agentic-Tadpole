@@ -16,6 +16,11 @@
     "POST /v1/continuity/workflows": "CreateWorkflowRequest",
     "POST /v1/continuity/workflows/{id}/steps": "AddStepRequest",
     "POST /v1/sovereign/missions/{id}/nodes": "AppendNodeRequest",
+    "POST /v1/sovereign/missions/{id}/nodes/{node_id}/replay": "ReplayNodeRequest",
+    "POST /v1/agents/{id}/steer": "SteerAgentPayload",
+    "PUT /v1/oversight/security/policy-rules": "UpsertPolicyRulePayload",
+    "POST /v1/oversight/security/policies/simulate": "SimulatePolicyPayload",
+    "POST /v1/oversight/escalations/{id}/resolve": "ResolveEscalationPayload",
     "POST /v1/oversight/{id}/decide": "OversightDecision"
   },
   "success_response_map": {

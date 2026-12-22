@@ -228,7 +228,7 @@ export const Mission_History_View: React.FC = () => {
     };
 
     return (
-        <div className="flex h-full w-full overflow-hidden bg-zinc-950 rounded-2xl border border-zinc-800">
+        <div className="flex flex-col lg:flex-row h-full w-full overflow-hidden bg-zinc-950 rounded-2xl border border-zinc-800">
             {/* Left Sidebar Catalog */}
             <Mission_Catalog_Sidebar
                 missions={missions}
@@ -255,7 +255,7 @@ export const Mission_History_View: React.FC = () => {
             />
 
             {/* Right Master Dossier Pane */}
-            <div className="flex-1 flex flex-col h-full overflow-hidden">
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
                 {is_dossier_loading ? (
                     <div className="flex-1 flex flex-col items-center justify-center p-12 text-zinc-400 gap-3">
                         <RefreshCw size={28} className="animate-spin text-cyan-400" />

@@ -110,6 +110,12 @@ pub struct RunContext {
     pub root_mission_id: String,
     pub cascade_routing: bool,
     pub cancel_handle: crate::agent::swarm_orchestrator::MissionHandle,
+    /// Optional isolated Git worktree sandbox bound to `workspace_root` & `fs_adapter`.
+    pub worktree_sandbox: Option<crate::adapter::worktree::WorktreeSandbox>,
+    /// Shared micro-USD budget cap (1 USD = 1_000_000 micros) enabling live top-ups mid-flight.
+    pub budget_limit_micro_usd: Arc<std::sync::atomic::AtomicU64>,
+    /// Server-only seeded conversation history for CAS branch replay.
+    pub seed_history: Option<Vec<String>>,
 }
 
 impl Default for RunContext {
@@ -163,6 +169,9 @@ impl Default for RunContext {
             root_mission_id: "default-mission".to_string(),
             cascade_routing: false,
             cancel_handle: crate::agent::swarm_orchestrator::MissionHandle::new("default-mission"),
+            worktree_sandbox: None,
+            budget_limit_micro_usd: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            seed_history: None,
         }
     }
 }
@@ -355,8 +364,18 @@ impl Drop for MissionCleanupGuard {
     fn drop(&mut self) {
         if let Some(ctx) = &self.ctx {
             ctx.accounting.finish();
+            self.runner.state.comms.mission_leases.remove(&ctx.mission_id);
+            self.runner.state.comms.steering_queues.remove(&ctx.agent_id);
             if !self.completed {
                 ctx.cancel_handle.abort();
+                // H-4: Clean up isolated Git worktree if mission failed/cancelled before finalize_run
+                if let Some(sandbox) = ctx.worktree_sandbox.clone() {
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn_blocking(move || {
+                            let _ = sandbox.cleanup();
+                        });
+                    }
+                }
             }
             self.runner.state.comms.mission_handles.remove(&ctx.mission_id);
         }
@@ -497,7 +516,30 @@ impl AgentRunner {
             trace_id = tracing::field::Empty
         )
     )]
-    pub async fn run(&self, agent_id: String, mut payload: TaskPayload) -> Result<String, AppError> {
+    pub async fn run(&self, agent_id: String, payload: TaskPayload) -> Result<String, AppError> {
+        self.run_internal(agent_id, payload, None, None).await
+    }
+
+    /// Runs a mission seeded from a reconstructed CAS session history branch without
+    /// re-calling the LLM for ancestor turns.
+    pub async fn run_with_seed_history(
+        &self,
+        agent_id: String,
+        payload: TaskPayload,
+        seed_history: Vec<String>,
+        parent_node_id: Option<String>,
+    ) -> Result<String, AppError> {
+        self.run_internal(agent_id, payload, Some(seed_history), parent_node_id)
+            .await
+    }
+
+    async fn run_internal(
+        &self,
+        agent_id: String,
+        mut payload: TaskPayload,
+        seed_history: Option<Vec<String>>,
+        parent_node_id: Option<String>,
+    ) -> Result<String, AppError> {
         if payload.primary_goal.is_none() {
             payload.primary_goal = Some(payload.message.clone());
         }
@@ -530,7 +572,16 @@ impl AgentRunner {
         }).await.map_err(|error| AppError::InternalServerError(format!("Mission initialization task failed: {error}")))??;
         let mission_id = mission.id.clone();
 
-        let result = self.run_initialized_mission(&agent_id, payload, &mission_id, &mut cleanup_guard).await;
+        let result = self
+            .run_initialized_mission(
+                &agent_id,
+                payload,
+                &mission_id,
+                &mut cleanup_guard,
+                seed_history,
+                parent_node_id,
+            )
+            .await;
         if let Err(error) = &result {
             let ctx = cleanup_guard.ctx.as_ref().expect("Initialized mission owns a cleanup context");
             let usage = ctx.accounting.usage().or_else(|| cleanup_guard.usage.clone());
@@ -548,8 +599,13 @@ impl AgentRunner {
     }
 
     async fn run_initialized_mission(
-        &self, agent_id: &str, mut payload: TaskPayload, mission_id: &str,
+        &self,
+        agent_id: &str,
+        mut payload: TaskPayload,
+        mission_id: &str,
         cleanup_guard: &mut MissionCleanupGuard,
+        seed_history: Option<Vec<String>>,
+        parent_node_id: Option<String>,
     ) -> Result<String, AppError> {
         // Every fallible step below is covered by the initialized mission guard.
         let execution_mode = payload.resolved_execution_mode();
@@ -602,9 +658,18 @@ impl AgentRunner {
             }
         }
 
-        let ctx = self
+        let mut ctx = self
             .prepare_run_context(agent_id, &payload, mission_id, depth, &lineage)
             .await?;
+        if let Some(seed) = seed_history {
+            ctx.seed_history = Some(seed);
+        }
+        if let Some(parent_id) = parent_node_id {
+            *ctx.active_node_id.lock() = Some(parent_id);
+        }
+        if let Some(mut stored) = self.state.comms.mission_contexts.get_mut(mission_id) {
+            *stored = ctx.clone();
+        }
         self.state
             .comms
             .mission_handles

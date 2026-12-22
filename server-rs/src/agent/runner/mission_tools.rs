@@ -123,6 +123,48 @@ impl AgentRunner {
             }
         }
 
+        // 🛡️ [Phase 4 Verification] Allowlisted Mandate Definition-of-Done Verification Gate
+        if let Some(ref required_checks) = ctx.mandate.required_checks {
+            if !required_checks.is_empty() {
+                let mut failures = Vec::new();
+                for check in required_checks {
+                    let (check_label, passed, summary) =
+                        self.run_allowlisted_mandate_check(*check, &ctx.workspace_root).await;
+                    let _ = crate::agent::mission::log_step(
+                        &self.state.resources.pool,
+                        &ctx.mission_id,
+                        &ctx.agent_id,
+                        "MandateGate",
+                        &format!(
+                            "[MANDATE_CHECK] {}: {} — {}",
+                            check_label,
+                            if passed { "PASS" } else { "FAIL" },
+                            summary
+                        ),
+                        if passed { "success" } else { "error" },
+                        Some(serde_json::json!({
+                            "mandate_check": {
+                                "check": check_label,
+                                "passed": passed,
+                                "summary": summary
+                            }
+                        })),
+                    )
+                    .await;
+                    if !passed {
+                        failures.push(format!("{}: {}", check_label, summary));
+                    }
+                }
+                if !failures.is_empty() {
+                    return Err(ToolExecutionError::Validation(format!(
+                        "Mandate DoD verification gate failed ({} check(s)): {}. Fix the failing checks before calling complete_mission.",
+                        failures.len(),
+                        failures.join(" | ")
+                    )));
+                }
+            }
+        }
+
         self.broadcast_agent(
             ctx,
             "🏁 Mission work completed. Archiving mission artifacts...",
@@ -598,6 +640,86 @@ impl AgentRunner {
                 output.status,
                 err
             )))
+        }
+    }
+
+    /// Executes a single hardcoded, allowlisted `VerificationCheckKind` inside `cwd`
+    /// with strict environment isolation (no shell string interpolation, 120s timeout).
+    pub(crate) async fn run_allowlisted_mandate_check(
+        &self,
+        check: crate::agent::types::VerificationCheckKind,
+        cwd: &std::path::Path,
+    ) -> (&'static str, bool, String) {
+        use crate::agent::types::VerificationCheckKind;
+
+        let (label, program, args): (&'static str, &str, &[&str]) = match check {
+            VerificationCheckKind::CargoCheck => ("cargo_check", "cargo", &["check", "--workspace"]),
+            VerificationCheckKind::NpmLint => {
+                let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+                ("npm_lint", npm, &["run", "lint"])
+            }
+            VerificationCheckKind::NpmTest => {
+                let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+                ("npm_test", npm, &["test"])
+            }
+            VerificationCheckKind::ParityGuard => {
+                ("parity_guard", "python", &["execution/parity_guard.py"])
+            }
+            VerificationCheckKind::SecurityScan => {
+                ("security_scan", "python", &["execution/security_scan.py"])
+            }
+        };
+
+        let mut cmd = tokio::process::Command::new(program);
+        cmd.kill_on_drop(true)
+            .args(args)
+            .current_dir(cwd)
+            .env_clear()
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+
+        #[cfg(windows)]
+        {
+            for key in ["SystemRoot", "COMSPEC", "PATHEXT", "PATH", "TEMP", "TMP", "USERPROFILE", "CARGO_HOME", "RUSTUP_HOME"] {
+                if let Ok(val) = std::env::var(key) {
+                    cmd.env(key, val);
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            for key in ["PATH", "HOME", "TMPDIR", "CARGO_HOME", "RUSTUP_HOME"] {
+                if let Ok(val) = std::env::var(key) {
+                    cmd.env(key, val);
+                }
+            }
+        }
+
+        let fut = async {
+            let child = cmd.spawn().map_err(|e| format!("Failed to spawn '{}': {}", program, e))?;
+            let out = child
+                .wait_with_output()
+                .await
+                .map_err(|e| format!("Failed awaiting '{}': {}", program, e))?;
+            if out.status.success() {
+                Ok("Passed".to_string())
+            } else {
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let snippet = if !stderr.trim().is_empty() {
+                    stderr.trim()
+                } else {
+                    stdout.trim()
+                };
+                let brief = self.safe_truncate(snippet, 300);
+                Err(format!("Exited with {}: {}", out.status, brief))
+            }
+        };
+
+        match tokio::time::timeout(std::time::Duration::from_secs(120), fut).await {
+            Ok(Ok(summary)) => (label, true, summary),
+            Ok(Err(summary)) => (label, false, summary),
+            Err(_) => (label, false, "Timed out after 120s".to_string()),
         }
     }
     /// Handles `list_file_symbols`: parses a file to list functions, classes, and variables.

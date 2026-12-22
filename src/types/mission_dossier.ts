@@ -172,6 +172,19 @@ export interface DebriefPayload {
     recommendations: string[];
 }
 
+export interface MandateCheckResult {
+    check: string;
+    passed: boolean;
+    summary: string;
+}
+
+export interface MandateScorecard {
+    required_checks: string[];
+    check_results: MandateCheckResult[];
+    all_passed: boolean;
+    artifacts_verified: boolean;
+}
+
 export interface MissionDossier {
     mission: MissionSummaryItem;
     merkle_audit?: MerkleAuditSummary;
@@ -184,6 +197,7 @@ export interface MissionDossier {
     trust_graph: TrustGraphPayload;
     economics: EconomicsPayload;
     debrief: DebriefPayload;
+    mandate_scorecard?: MandateScorecard;
     logs_total?: number;
     logs_truncated?: boolean;
     diffs_total?: number;

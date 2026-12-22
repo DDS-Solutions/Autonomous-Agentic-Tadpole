@@ -183,7 +183,11 @@ pub(crate) fn required_scope_for_request(
             || (path.starts_with("/skills/proposals/") && path.ends_with("/resolve"))
             || (path.starts_with("/skills/mcp-tools/") && path.ends_with("/execute")));
 
+    let is_readonly_simulation =
+        *method == Method::POST && path == "/oversight/security/policies/simulate";
+
     let is_admin_governance_mutation = is_mutating
+        && !is_readonly_simulation
         && (path == "/oversight/settings"
             || path.starts_with("/oversight/security/")
             || path.starts_with("/model-manager/")
@@ -191,13 +195,18 @@ pub(crate) fn required_scope_for_request(
             || path.starts_with("/governance/blueprints")
             || path.starts_with("/continuity/")
             || path == "/mcp/message"
+            || (path.starts_with("/missions/")
+                && path.contains("/worktrees/")
+                && path.ends_with("/merge"))
             || (path.starts_with("/agents/")
                 && path.contains("/skills/")
                 && path.ends_with("/approve")));
 
     let is_stateful_stream = is_ws_upgrade || path == "/mcp/sse";
 
-    if is_admin_host_route || is_admin_skill_mutation || is_admin_governance_mutation {
+    if is_readonly_simulation {
+        OperatorScope::ReadOnly
+    } else if is_admin_host_route || is_admin_skill_mutation || is_admin_governance_mutation {
         OperatorScope::Admin
     } else if is_mutating || is_stateful_stream {
         OperatorScope::Operator
@@ -480,6 +489,10 @@ mod tests {
             .route("/v1/skills/proposals/p1/resolve", axum::routing::post(dummy_handler))
             .route("/v1/skills/mcp-tools/shell/execute", axum::routing::post(dummy_handler))
             .route("/v1/oversight/security/policies", axum::routing::put(dummy_handler))
+            .route("/v1/oversight/security/policy-rules", axum::routing::put(dummy_handler))
+            .route("/v1/oversight/security/policy-rules/r1", axum::routing::delete(dummy_handler))
+            .route("/v1/oversight/security/policies/simulate", axum::routing::post(dummy_handler))
+            .route("/v1/missions/m1/worktrees/p1/merge", axum::routing::post(dummy_handler))
             .route("/v1/oversight/security/missions/m1/quota", axum::routing::put(dummy_handler))
             .route("/v1/oversight/settings", axum::routing::put(dummy_handler))
             .route("/v1/model-manager/providers/openai/test", axum::routing::post(dummy_handler))
@@ -504,6 +517,15 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(app.clone().oneshot(ro_post).await.unwrap().status(), StatusCode::FORBIDDEN);
+
+        // Policy dry-run simulation is explicitly ReadOnly-accessible (zero side effects)
+        let ro_sim = Request::builder()
+            .method(Method::POST)
+            .uri("/v1/oversight/security/policies/simulate")
+            .header(header::AUTHORIZATION, "Bearer readonly-token-secret")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.clone().oneshot(ro_sim).await.unwrap().status(), StatusCode::OK);
 
         let ro_sse = Request::builder()
             .method(Method::GET)
@@ -539,6 +561,9 @@ mod tests {
             (Method::POST, "/v1/skills/proposals/p1/resolve"),
             (Method::POST, "/v1/skills/mcp-tools/shell/execute"),
             (Method::PUT, "/v1/oversight/security/policies"),
+            (Method::PUT, "/v1/oversight/security/policy-rules"),
+            (Method::DELETE, "/v1/oversight/security/policy-rules/r1"),
+            (Method::POST, "/v1/missions/m1/worktrees/p1/merge"),
             (Method::PUT, "/v1/oversight/security/missions/m1/quota"),
             (Method::PUT, "/v1/oversight/settings"),
             (Method::POST, "/v1/model-manager/providers/openai/test"),

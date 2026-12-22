@@ -155,7 +155,7 @@ The dashboard includes:
 
 ## 🗑️ GDPR / Data Deletion
 
-Delete an agent and its dependent operational records via the API:
+Delete an agent and its dependent operational records (including child-first cascades for `worktree_proposals` and `oversight_escalations`) via the API:
 
 ```bash
 curl -X DELETE http://127.0.0.1:8000/v1/agents/AGENT_ID \

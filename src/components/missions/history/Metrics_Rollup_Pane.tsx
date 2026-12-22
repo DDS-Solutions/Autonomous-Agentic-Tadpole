@@ -60,28 +60,43 @@ export const Metrics_Rollup_Pane: React.FC<MetricsRollupPaneProps> = ({ dossier 
             : 'UNPROFILED';
 
     return (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div
+            data-testid="metrics-rollup-grid"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3"
+        >
             {/* Card 1: Status & Verification */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between">
-                <Tooltip content="ALCOA+ cryptographic audit integrity and execution status" position="top">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1 cursor-help">
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Status & Verification</span>
+            <article
+                aria-label="Status and Verification"
+                className="min-w-0 overflow-clip p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between gap-2"
+            >
+                <Tooltip
+                    content="ALCOA+ cryptographic audit integrity and execution status"
+                    position="top"
+                    class_name="block w-full min-w-0"
+                >
+                    <div className="flex items-center justify-between gap-2 text-zinc-400 cursor-help min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider leading-tight truncate">
+                            Status &amp; Verification
+                        </span>
                         {has_tamper ? (
-                            <ShieldAlert size={14} className="text-rose-400" />
+                            <ShieldAlert size={14} aria-hidden="true" className="text-rose-400 shrink-0" />
                         ) : has_unverified ? (
-                            <AlertCircle size={14} className="text-amber-400" />
+                            <AlertCircle size={14} aria-hidden="true" className="text-amber-400 shrink-0" />
                         ) : (
-                            <ShieldCheck size={14} className="text-emerald-400" />
+                            <ShieldCheck size={14} aria-hidden="true" className="text-emerald-400 shrink-0" />
                         )}
                     </div>
                 </Tooltip>
-                <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-base font-bold text-zinc-100 uppercase tracking-tight">
+                <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                    <span
+                        title={mission.status}
+                        className="text-base font-bold text-zinc-100 uppercase tracking-tight leading-tight max-w-full truncate"
+                    >
                         {mission.status}
                     </span>
                 </div>
-                <div className="mt-2 pt-2 border-t border-zinc-800/60 flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-zinc-500">ALCOA+</span>
+                <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-mono min-w-0">
+                    <span className="text-zinc-400 shrink-0">ALCOA+</span>
                     <Tooltip
                         content={
                             has_tamper
@@ -93,43 +108,64 @@ export const Metrics_Rollup_Pane: React.FC<MetricsRollupPaneProps> = ({ dossier 
                                 : 'All Merkle log hashes cryptographically verified'
                         }
                         position="top"
+                        class_name="min-w-0 max-w-full"
                     >
                         {has_tamper ? (
-                            <span className="inline-flex items-center gap-1 text-rose-400 font-semibold cursor-help">
-                                <AlertCircle size={10} /> Tamper Flagged
+                            <span className="inline-flex items-center gap-1 max-w-full text-rose-300 font-semibold cursor-help">
+                                <AlertCircle size={11} aria-hidden="true" className="shrink-0" />
+                                <span className="truncate">Tamper Flagged</span>
                             </span>
                         ) : has_unverified ? (
-                            <span className="inline-flex items-center gap-1 text-amber-400 font-semibold cursor-help">
-                                <AlertCircle size={10} /> {is_empty ? 'No Logs' : 'Unverified Legacy'}
+                            <span className="inline-flex items-center gap-1 max-w-full text-amber-300 font-semibold cursor-help">
+                                <AlertCircle size={11} aria-hidden="true" className="shrink-0" />
+                                <span className="truncate">{is_empty ? 'No Logs' : 'Unverified Legacy'}</span>
                             </span>
                         ) : (
-                            <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold cursor-help">
-                                <CheckCircle2 size={10} /> Merkle Valid
+                            <span className="inline-flex items-center gap-1 max-w-full text-emerald-300 font-semibold cursor-help">
+                                <CheckCircle2 size={11} aria-hidden="true" className="shrink-0" />
+                                <span className="truncate">Merkle Valid</span>
                             </span>
                         )}
                     </Tooltip>
                 </div>
-            </div>
+            </article>
 
             {/* Card 2: Cost & Budget */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between">
-                <Tooltip content="Real-time LLM token execution cost vs allocated ceiling" position="top">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1 cursor-help">
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Economics / Spend</span>
-                        <Coins size={14} className="text-amber-400" />
+            <article
+                aria-label="Economics and Spend"
+                className="min-w-0 overflow-clip p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between gap-2"
+            >
+                <Tooltip
+                    content="Real-time LLM token execution cost vs allocated ceiling"
+                    position="top"
+                    class_name="block w-full min-w-0"
+                >
+                    <div className="flex items-center justify-between gap-2 text-zinc-400 cursor-help min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider leading-tight truncate">
+                            Economics / Spend
+                        </span>
+                        <Coins size={14} aria-hidden="true" className="text-amber-400 shrink-0" />
                     </div>
                 </Tooltip>
-                <div className="flex items-baseline gap-1 mt-1 font-mono">
-                    <span className="text-base font-bold text-zinc-100">${cost.toFixed(4)}</span>
-                    <span className="text-[10px] text-zinc-500">/ ${budget.toFixed(2)}</span>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums min-w-0">
+                    <span
+                        title={`$${cost.toFixed(4)}`}
+                        className="text-base font-bold text-zinc-100 leading-tight max-w-full truncate"
+                    >
+                        ${cost.toFixed(4)}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 max-w-full truncate">
+                        / ${budget.toFixed(2)}
+                    </span>
                 </div>
                 <Tooltip
                     content={`Budget consumption: $${cost.toFixed(4)} spent of $${budget.toFixed(2)} ceiling (${spend_ratio}% burn, ${
                         economics.total_tokens !== undefined ? economics.total_tokens.toLocaleString() : 0
                     } tokens)`}
                     position="top"
+                    class_name="block w-full min-w-0"
                 >
-                    <div className="mt-2 pt-2 border-t border-zinc-800/60 flex flex-col gap-1 cursor-help">
+                    <div className="pt-2 border-t border-zinc-800/60 flex flex-col gap-1.5 cursor-help min-w-0">
                         <div className="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden">
                             <div
                                 className={`h-full rounded-full transition-all ${
@@ -142,9 +178,9 @@ export const Metrics_Rollup_Pane: React.FC<MetricsRollupPaneProps> = ({ dossier 
                                 style={{ width: `${Math.max(4, spend_ratio)}%` }}
                             />
                         </div>
-                        <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono">
-                            <span>{spend_ratio}% burn</span>
-                            <span>
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-zinc-400 font-mono tabular-nums">
+                            <span className="max-w-full truncate">{spend_ratio}% burn</span>
+                            <span className="max-w-full truncate">
                                 {economics.total_tokens !== undefined
                                     ? `${economics.total_tokens.toLocaleString()} tok`
                                     : '0 tok'}
@@ -152,95 +188,130 @@ export const Metrics_Rollup_Pane: React.FC<MetricsRollupPaneProps> = ({ dossier 
                         </div>
                     </div>
                 </Tooltip>
-            </div>
+            </article>
 
             {/* Card 3: Merkle Audit Turns */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between">
-                <Tooltip content="Total discrete execution steps logged in Merkle ledger" position="top">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1 cursor-help">
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Audit Chain Turns</span>
-                        <GitCommit size={14} className="text-cyan-400" />
+            <article
+                aria-label="Audit Chain Turns"
+                className="min-w-0 overflow-clip p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between gap-2"
+            >
+                <Tooltip
+                    content="Total discrete execution steps logged in Merkle ledger"
+                    position="top"
+                    class_name="block w-full min-w-0"
+                >
+                    <div className="flex items-center justify-between gap-2 text-zinc-400 cursor-help min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider leading-tight truncate">
+                            Audit Chain Turns
+                        </span>
+                        <GitCommit size={14} aria-hidden="true" className="text-cyan-400 shrink-0" />
                     </div>
                 </Tooltip>
-                <div className="flex items-baseline gap-2 mt-1 font-mono">
-                    <span className="text-base font-bold text-zinc-100">{logs.length}</span>
-                    <span className="text-[10px] text-zinc-500">records</span>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums min-w-0">
+                    <span className="text-base font-bold text-zinc-100 leading-tight">{logs.length}</span>
+                    <span className="text-[11px] text-zinc-400 whitespace-nowrap">records</span>
                 </div>
-                <div className="mt-2 pt-2 border-t border-zinc-800/60 flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-zinc-500">Alerts</span>
+                <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-mono min-w-0">
+                    <span className="text-zinc-400 shrink-0">Alerts</span>
                     <Tooltip
                         content={`${error_count} errors, ${warn_count} warnings across ${logs.length} turns (${error_density}% error density)`}
                         position="top"
+                        class_name="min-w-0 max-w-full"
                     >
-                        <div className="flex items-center gap-2 cursor-help">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 max-w-full cursor-help">
                             {error_count > 0 && (
-                                <span className="text-rose-400 font-bold">
+                                <span className="text-rose-300 font-bold max-w-full truncate">
                                     {error_count} err ({error_density}%)
                                 </span>
                             )}
-                            {warn_count > 0 && <span className="text-amber-400">{warn_count} warn</span>}
+                            {warn_count > 0 && (
+                                <span className="text-amber-300 max-w-full truncate">{warn_count} warn</span>
+                            )}
                             {error_count === 0 && warn_count === 0 && (
-                                <span className="text-emerald-400">0 anomalies</span>
+                                <span className="text-emerald-300 max-w-full truncate">0 anomalies</span>
                             )}
                         </div>
                     </Tooltip>
                 </div>
-            </div>
+            </article>
 
             {/* Card 4: CAS Mutated Files */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between">
-                <Tooltip content="Files mutated during mission with pre-state snapshots" position="top">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1 cursor-help">
-                        <span className="text-[10px] font-bold uppercase tracking-wider">CAS Mutation Ledger</span>
-                        <FileDiff size={14} className="text-purple-400" />
+            <article
+                aria-label="CAS Mutation Ledger"
+                className="min-w-0 overflow-clip p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between gap-2"
+            >
+                <Tooltip
+                    content="Files mutated during mission with pre-state snapshots"
+                    position="top"
+                    class_name="block w-full min-w-0"
+                >
+                    <div className="flex items-center justify-between gap-2 text-zinc-400 cursor-help min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider leading-tight truncate">
+                            CAS Mutation Ledger
+                        </span>
+                        <FileDiff size={14} aria-hidden="true" className="text-purple-400 shrink-0" />
                     </div>
                 </Tooltip>
-                <div className="flex items-baseline gap-2 mt-1 font-mono">
-                    <span className="text-base font-bold text-zinc-100">{diffs.length}</span>
-                    <span className="text-[10px] text-zinc-500">files changed</span>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums min-w-0">
+                    <span className="text-base font-bold text-zinc-100 leading-tight">{diffs.length}</span>
+                    <span className="text-[11px] text-zinc-400 whitespace-nowrap">files changed</span>
                 </div>
-                <div className="mt-2 pt-2 border-t border-zinc-800/60 flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-zinc-500">Diff Lines</span>
+                <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-mono tabular-nums min-w-0">
+                    <span className="text-zinc-400 shrink-0">Diff Lines</span>
                     <Tooltip
                         content={`${total_additions} additions, ${total_deletions} deletions across file mutations`}
                         position="top"
+                        class_name="min-w-0 max-w-full"
                     >
-                        <span className="text-zinc-300 cursor-help">
-                            <span className="text-emerald-400 font-semibold">+{total_additions}</span>{' '}
-                            <span className="text-rose-400 font-semibold">-{total_deletions}</span>
+                        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 max-w-full text-zinc-300 cursor-help">
+                            <span className="text-emerald-300 font-semibold max-w-full truncate">
+                                +{total_additions}
+                            </span>
+                            <span className="text-rose-300 font-semibold max-w-full truncate">
+                                -{total_deletions}
+                            </span>
                         </span>
                     </Tooltip>
                 </div>
-            </div>
+            </article>
 
             {/* Card 5: Behavioral Drift & Integrity */}
-            <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between col-span-2 md:col-span-1">
-                <Tooltip content="Cosine similarity metric measuring deviation from mission directive" position="top">
-                    <div className="flex items-center justify-between text-zinc-400 mb-1 cursor-help">
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Agent 99 Drift</span>
-                        <Cpu size={14} className="text-emerald-400" />
+            <article
+                aria-label="Agent 99 Behavioral Drift"
+                className="min-w-0 overflow-clip p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 backdrop-blur-md flex flex-col justify-between gap-2"
+            >
+                <Tooltip
+                    content="Cosine similarity metric measuring deviation from mission directive"
+                    position="top"
+                    class_name="block w-full min-w-0"
+                >
+                    <div className="flex items-center justify-between gap-2 text-zinc-400 cursor-help min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider leading-tight truncate">
+                            Agent 99 Drift
+                        </span>
+                        <Cpu size={14} aria-hidden="true" className="text-emerald-400 shrink-0" />
                     </div>
                 </Tooltip>
-                <div className="flex items-baseline gap-2 mt-1 font-mono">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums min-w-0">
                     <span
-                        className={`text-base font-bold ${
+                        className={`text-base font-bold leading-tight whitespace-nowrap ${
                             drift_val === null
-                                ? 'text-zinc-500'
+                                ? 'text-zinc-400'
                                 : drift_val < 0.15
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-300'
                                 : drift_val < 0.85
-                                ? 'text-amber-400'
-                                : 'text-rose-400'
+                                ? 'text-amber-300'
+                                : 'text-rose-300'
                         }`}
                     >
                         {drift_val !== null ? drift_val.toFixed(3) : 'N/A'}
                     </span>
-                    <span className="text-[10px] text-zinc-500">
+                    <span className="text-[11px] text-zinc-400 max-w-full truncate">
                         {drift_val !== null ? '< 0.850' : 'No Vector Drift'}
                     </span>
                 </div>
-                <div className="mt-2 pt-2 border-t border-zinc-800/60 flex items-center justify-between text-[11px] font-mono">
-                    <span className="text-zinc-500">Integrity</span>
+                <div className="pt-2 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-mono min-w-0">
+                    <span className="text-zinc-400 shrink-0">Integrity</span>
                     <Tooltip
                         content={
                             drift_status === 'NOMINAL'
@@ -252,23 +323,24 @@ export const Metrics_Rollup_Pane: React.FC<MetricsRollupPaneProps> = ({ dossier 
                                 : 'Vector drift exceeded sovereign threshold (>= 0.850)'
                         }
                         position="top"
+                        class_name="min-w-0 max-w-full"
                     >
                         <span
-                            className={`px-1.5 py-0.2 rounded text-[10px] font-bold cursor-help ${
+                            className={`inline-block max-w-full truncate px-2 py-0.5 rounded text-[10px] font-bold cursor-help ${
                                 drift_status === 'NOMINAL'
-                                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                    ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/30'
                                     : drift_status === 'ELEVATED'
-                                    ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                                    ? 'bg-amber-500/15 text-amber-200 border border-amber-500/30'
                                     : drift_status === 'UNPROFILED'
-                                    ? 'bg-zinc-800 text-zinc-400'
-                                    : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                                    ? 'bg-zinc-800 text-zinc-200 border border-zinc-700/80'
+                                    : 'bg-rose-500/15 text-rose-200 border border-rose-500/30'
                             }`}
                         >
                             {drift_status}
                         </span>
                     </Tooltip>
                 </div>
-            </div>
+            </article>
         </div>
     );
 };

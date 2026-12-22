@@ -20,6 +20,7 @@ import {
     CheckCheck,
 } from 'lucide-react';
 import { Tooltip } from '../ui';
+import { Oversight_Decision_Card } from './Oversight_Decision_Card';
 import { i18n } from '../../i18n';
 import { get_safe_date } from '../../utils/date_utils';
 import { is_parent_delegation_directive, classify_skill_risk } from '../../utils/oversight_utils';
@@ -34,7 +35,12 @@ export interface Pending_Approval_Queue_Props {
     guidance_map: Record<string, string>;
     set_guidance_map: Dispatch<SetStateAction<Record<string, string>>>;
     get_remediation: (err: { error_code?: string; help_link?: string }) => { label: string } | null | undefined;
-    on_decide: (id: string, decision: 'approved' | 'rejected') => Promise<boolean>;
+    on_decide: (
+        id: string,
+        decision: 'approved' | 'rejected',
+        answer?: string,
+        opts?: { scope?: 'once' | 'mission' }
+    ) => Promise<boolean>;
     on_request_batch_approve: () => void;
 }
 
@@ -106,6 +112,8 @@ export const Pending_Approval_Queue: React.FC<Pending_Approval_Queue_Props> = ({
                     const skill_name = entry.tool_call?.skill || entry.skill;
                     const is_parent_directive = is_parent_delegation_directive(skill_name);
                     const risk_tier = classify_skill_risk(skill_name, entry.tool_call?.params ?? entry.params);
+                    const is_dual_control = Boolean(entry.decision_context?.dual_control_required);
+                    const can_mission_lease = !is_dual_control && risk_tier !== 'high';
                     const is_focused = idx === Math.min(focused_index, filtered_pending.length - 1);
                     const risk_badge_cls =
                         risk_tier === 'low'
@@ -167,6 +175,7 @@ export const Pending_Approval_Queue: React.FC<Pending_Approval_Queue_Props> = ({
                                 <pre className="text-xs bg-zinc-950/70 p-2 rounded text-zinc-400 font-mono overflow-auto max-w-2xl">
                                     {JSON.stringify(params_obj, null, 2)}
                                 </pre>
+                                <Oversight_Decision_Card entry_id={entry.id} context={entry.decision_context} />
                                 {suggested_remediation && (
                                     <div className="pt-2 flex items-center gap-1.5 flex-wrap">
                                         <span className="text-[11px] text-zinc-400 font-medium">Suggested Remediation:</span>
@@ -193,23 +202,35 @@ export const Pending_Approval_Queue: React.FC<Pending_Approval_Queue_Props> = ({
                                     />
                                 </div>
                             </div>
-                            <div className="flex gap-2 w-full md:w-auto">
+                            <div className="flex flex-wrap gap-2 w-full md:w-auto">
                                 <Tooltip content={i18n.t('oversight.approve_action_tooltip')} position="top">
                                     <button
                                         type="button"
                                         onClick={() => void on_decide(entry.id, 'approved')}
-                                        className="flex-1 md:flex-none bg-green-500/20 hover:bg-green-500/30 text-green-400 px-4 py-2 rounded border border-green-500/30 font-medium transition-colors"
+                                        className="flex-1 md:flex-none bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-4 py-2 rounded border border-emerald-500/30 font-medium transition-colors cursor-pointer"
                                     >
                                         {i18n.t('oversight.approve_button')}
                                     </button>
                                 </Tooltip>
+                                {can_mission_lease && (
+                                    <Tooltip content="Approve this tool within the current mission directory scope until mission ends" position="top">
+                                        <button
+                                            type="button"
+                                            data-testid={`approve-mission-scope-${entry.id}`}
+                                            onClick={() => void on_decide(entry.id, 'approved', undefined, { scope: 'mission' })}
+                                            className="flex-1 md:flex-none bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 px-3 py-2 rounded border border-cyan-500/30 text-xs font-medium transition-colors cursor-pointer"
+                                        >
+                                            Approve for Mission
+                                        </button>
+                                    </Tooltip>
+                                )}
                                 <Tooltip content={i18n.t('oversight.reject_action_tooltip')} position="top">
                                     <button
                                         type="button"
                                         onClick={() => void on_decide(entry.id, 'rejected')}
-                                        className="flex-1 md:flex-none bg-red-500/20 hover:bg-red-500/30 text-red-400 px-4 py-2 rounded border border-red-500/30 font-medium transition-colors"
+                                        className="flex-1 md:flex-none bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 px-4 py-2 rounded border border-rose-500/30 font-medium transition-colors cursor-pointer"
                                     >
-                                        {i18n.t('oversight.reject_button')}
+                                        {guidance_map[entry.id]?.trim() ? 'Reject & Steer' : i18n.t('oversight.reject_button')}
                                     </button>
                                 </Tooltip>
                             </div>

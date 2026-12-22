@@ -389,6 +389,48 @@ describe('Oversight_Dashboard Page', () => {
             expect(tadpole_os_service.decide_oversight).not.toHaveBeenCalledWith('p-top-secret', 'approved');
         });
     });
+
+    it('blocks hotkey a and batch approve on dual_control_required entries and strips diff_preview from localStorage', async () => {
+        const stored: Record<string, string> = {};
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => stored[key] || null,
+            setItem: (key: string, value: string) => { stored[key] = value; },
+            clear: () => { Object.keys(stored).forEach((k) => delete stored[k]); },
+            removeItem: (key: string) => { delete stored[key]; },
+        });
+
+        (tadpole_os_service.get_pending_oversight as Mock).mockResolvedValue([
+            {
+                id: 'p-dual',
+                agent_id: 'a1',
+                role: 'Worker',
+                skill: 'read_file',
+                created_at: new Date().toISOString(),
+                timestamp: new Date().toISOString(),
+                tool_call: { name: 'read_file', params: { path: 'server-rs/src/middleware/auth.rs' }, agent_id: 'a1', skill: 'read_file' },
+                decision_context: {
+                    diff_preview: '+HUGE_SENSITIVE_DIFF_PREVIEW',
+                    blast_radius_callers: 6,
+                    impacted_tests: ['server-rs/src/middleware/auth.rs'],
+                    dual_control_required: true,
+                },
+            },
+        ]);
+        (tadpole_os_service.decide_oversight as Mock).mockResolvedValue({ status: 'success' });
+
+        render(<MemoryRouter initialEntries={['/oversight']}><Oversight_Dashboard /></MemoryRouter>);
+
+        expect(await screen.findByTestId('dual-control-badge-p-dual')).toBeInTheDocument();
+        expect(screen.queryByTestId('batch-approve-low-risk-btn')).not.toBeInTheDocument();
+
+        // Single-key 'a' MUST NOT approve dual-control entries
+        fireEvent.keyDown(window, { key: 'a' });
+        expect(tadpole_os_service.decide_oversight).not.toHaveBeenCalled();
+
+        // localStorage snapshot MUST strip diff_preview
+        const serialized = stored['tadpole_oversight_pending'] || '';
+        expect(serialized).not.toContain('HUGE_SENSITIVE_DIFF_PREVIEW');
+    });
 });
 
 

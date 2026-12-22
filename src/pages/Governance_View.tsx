@@ -35,6 +35,7 @@ import {
 
 import type { GovernanceQuotas } from '../contracts/governance';
 import { LD_Json } from '../components/ui/LD_Json';
+import { Policy_Rules_Panel } from '../components/governance/Policy_Rules_Panel';
 import { get_safe_date } from '../utils/date_utils';
 
 export default function Governance_View() {
@@ -559,6 +560,9 @@ export default function Governance_View() {
                             </span>
                         </div>
                     </div>
+
+                    {/* Policy-as-Code & Dry-Run Simulator */}
+                    <Policy_Rules_Panel />
 
                     {/* Governance Alerts */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

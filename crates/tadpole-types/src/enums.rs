@@ -192,6 +192,18 @@ pub enum AcceptMode {
 }
 
 /// ### 📜 Protocol: Mandate
+/// Closed allowlist of deterministic verification gates enforceable by a `Mandate`.
+/// Arbitrary shell strings are strictly prohibited.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum VerificationCheckKind {
+    CargoCheck,
+    NpmLint,
+    NpmTest,
+    ParityGuard,
+    SecurityScan,
+}
+
 /// Immutable execution envelope decoupling caller authorization ("who may ask")
 /// from runtime execution scope ("what may run").
 /// Strictly bounds Plane 1 (EngineMaintenance) and Plane 2 (SmbDigitalTwin) execution.
@@ -207,6 +219,8 @@ pub struct Mandate {
     pub budget_usd: f64,
     #[serde(default)]
     pub delivery_target: Option<String>,
+    #[serde(default)]
+    pub required_checks: Option<Vec<VerificationCheckKind>>,
 }
 
 impl Default for Mandate {
@@ -218,6 +232,7 @@ impl Default for Mandate {
             path_boundary: None,
             budget_usd: 0.10,
             delivery_target: None,
+            required_checks: None,
         }
     }
 }

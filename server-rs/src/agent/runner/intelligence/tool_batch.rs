@@ -244,6 +244,7 @@ impl AgentRunner {
                                     "[OPERATOR REJECTION] Operator rejected tool '{}'. Pivot strategy or conclude task without this tool.",
                                     rejected_tool
                                 ))),
+                                false,
                                 format!(
                                     "[OPERATOR REJECTION] Tool '{}' was rejected by operator oversight.",
                                     rejected_tool
@@ -263,6 +264,14 @@ impl AgentRunner {
                             "Tool loop detected: '{}' executed {} consecutive times with identical parameters",
                             fc.name, rep_count
                         );
+                        let _ = runner
+                            .emit_structured_escalation(
+                                &ctx_clone,
+                                "doom_loop",
+                                &err_msg,
+                                Some("Steer the agent onto a new strategy or abort the mission."),
+                            )
+                            .await;
                         return (
                             fc.name,
                             Err(AppError::Runner(
@@ -270,6 +279,7 @@ impl AgentRunner {
                                     err_msg.clone(),
                                 ),
                             )),
+                            false,
                             format!("[TOOL_ERROR] RecursionBlocked: {}", err_msg),
                             None,
                         );
@@ -299,7 +309,7 @@ impl AgentRunner {
                     None
                 };
 
-                let result = if let Some((cached_output, cached_usage)) = cached {
+                let (result, tool_succeeded) = if let Some((cached_output, cached_usage)) = cached {
                     tracing::info!(
                         "🎯 [SharedToolCache Hit] Bypassing execution for idempotent tool '{}'",
                         fc.name
@@ -318,7 +328,7 @@ impl AgentRunner {
                     if let Some(u) = cached_usage {
                         local_usage = Some(u);
                     }
-                    Ok(Some(cached_output))
+                    (Ok(Some(cached_output)), true)
                 } else {
                     let target_path_opt = crate::agent::runner::tools::extract_target_path(&fc.args)
                         .map(|p| {
@@ -347,10 +357,11 @@ impl AgentRunner {
                         runner.state.resources.tool_cache.lock().clear();
                     }
 
-                    let res = runner
-                        .execute_tool(&ctx_clone, &fc, &mut local_text, &mut local_usage, &user_msg_clone)
+                    let (res, succeeded) = runner
+                        .execute_tool_with_status(&ctx_clone, &fc, &mut local_text, &mut local_usage, &user_msg_clone)
                         .await;
                     if is_cacheable
+                        && succeeded
                         && res.is_ok()
                         && !local_text.is_empty()
                         && !local_text.contains("[TOOL_ERROR]")
@@ -365,7 +376,7 @@ impl AgentRunner {
                             target_path_opt,
                         );
                     }
-                    res
+                    (res, succeeded)
                 };
 
                 // DoomLoopDetector: periodic tool cycles (periods 1-4)
@@ -383,6 +394,14 @@ impl AgentRunner {
                             "Doom loop detected: cyclic repetition breached threshold on tool '{}'. Halting execution to prevent token drain.",
                             fc.name
                         );
+                        let _ = runner
+                            .emit_structured_escalation(
+                                &ctx_clone,
+                                "doom_loop",
+                                &err_msg,
+                                Some("Inject a steering directive or inspect the tool error trace."),
+                            )
+                            .await;
                         return (
                             fc.name,
                             Err(AppError::Runner(
@@ -390,6 +409,7 @@ impl AgentRunner {
                                     err_msg.clone(),
                                 ),
                             )),
+                            false,
                             format!("[TOOL_ERROR] RecursionBlocked: {}", err_msg),
                             None,
                         );
@@ -414,13 +434,13 @@ impl AgentRunner {
 
                 runner.record_heartbeat(&ctx_clone.agent_id).await;
 
-                if result.is_err() || local_text.contains("[TOOL_ERROR]") || local_text.contains("FAILED:") {
+                if !tool_succeeded || result.is_err() || local_text.contains("[TOOL_ERROR]") || local_text.contains("FAILED:") {
                     ctx_clone.metrics.record_tool_failure();
                 }
 
                 runner.handle_tool_failure_refinement(&ctx_clone, &fc, &mut local_text);
 
-                (fc.name, result, local_text, local_usage)
+                (fc.name, result, tool_succeeded, local_text, local_usage)
             });
         }
 
@@ -432,7 +452,7 @@ impl AgentRunner {
         };
 
         let _ = async {
-            while let Some((name, result, mut local_text, local_usage)) = futures.next().await {
+            while let Some((name, result, tool_succeeded, mut local_text, local_usage)) = futures.next().await {
                 self.record_heartbeat(&ctx.agent_id).await;
                 self.accumulate_usage(usage, local_usage.clone());
                 if let Some(ref lu) = local_usage {
@@ -468,7 +488,7 @@ impl AgentRunner {
                             local_text = format!("{}\n[TOOL_ERROR] {}", local_text, e);
                         }
                     }
-                } else if name == "complete_mission" {
+                } else if name == "complete_mission" && tool_succeeded {
                     outcome.mission_completed = true;
                     outcome.final_report = Some(local_text.clone());
                 }

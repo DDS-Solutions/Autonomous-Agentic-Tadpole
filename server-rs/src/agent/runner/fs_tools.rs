@@ -143,6 +143,17 @@ impl AgentRunner {
 
         let path_buf = std::path::PathBuf::from(filename);
         if let Err(e) = self.state.security.conflict.acquire_lease(path_buf.clone(), ctx.agent_id.clone()) {
+            let _ = self
+                .emit_structured_escalation(
+                    ctx,
+                    "file_lease_conflict",
+                    &format!(
+                        "Agent '{}' encountered a concurrent write lease conflict on '{}': {}",
+                        ctx.agent_id, filename, e
+                    ),
+                    Some("Coordinate file ownership or switch to an isolated Git worktree."),
+                )
+                .await;
             return Ok(format!("(WRITE FAILED: Concurrent file conflict - {})", e));
         }
 

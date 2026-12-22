@@ -186,6 +186,18 @@ describe('mission_history_service', () => {
         expect(md).toContain('`security_scan` (42ms)');
         expect(md).toContain('Scanning routes for traversal vectors');
         expect(md).toContain('`src/router.rs`');
+
+        // Verify Socratic Gate envelopes are stripped from exported Markdown H1 headers
+        const socratic_md = mission_history_service.format_dossier_markdown({
+            ...mock_dossier,
+            mission: {
+                ...mock_dossier.mission,
+                title:
+                    '<!-- SOCRATIC_GATE_ENVELOPE: PRE-CLEARED -->\n### 🛡️ Pre-Injected Socratic Context Contract\n<!-- /SOCRATIC_GATE_ENVELOPE -->\n\n### 🛡️ MISSION OBJECTIVE: Verify ALCOA+ Chain',
+            },
+        });
+        expect(socratic_md.split('\n')[0]).toBe('# Sovereign Flight Dossier — Verify ALCOA+ Chain');
+        expect(socratic_md).not.toContain('SOCRATIC_GATE_ENVELOPE');
     });
 });
 

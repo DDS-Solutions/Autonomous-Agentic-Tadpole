@@ -191,6 +191,7 @@ pub(crate) fn spawn_post_mission_analysis(
                 workflow_id: None,
                 cascade_routing: None,
                 root_mission_id: None,
+                isolated_worktree: None,
             };
 
             // Hardcoded "99" for QA Auditor

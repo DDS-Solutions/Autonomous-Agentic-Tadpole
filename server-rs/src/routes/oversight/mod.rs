@@ -17,6 +17,7 @@ pub mod quotas;
 pub mod policies;
 pub mod audit;
 pub mod telemetry;
+pub mod escalations;
 
 #[cfg(test)]
 mod tests;
@@ -45,7 +46,11 @@ pub use quotas::{
 };
 
 // Re-export permission policy handlers and payloads
-pub use policies::{get_policies, update_policy, PolicyMode, UpdatePolicyPayload};
+pub use policies::{
+    delete_policy_rule, get_policies, get_policy_rules, simulate_policy, update_policy,
+    upsert_policy_rule, PolicyMode, SimulatePolicyPayload, UpdatePolicyPayload,
+    UpsertPolicyRulePayload,
+};
 
 // Re-export audit ledger and Merkle integrity verification handlers and types
 pub use audit::{
@@ -57,6 +62,12 @@ pub use audit::{
 pub use telemetry::{
     get_agent_health, get_token_burn, AgentTokenBurn, ProviderTokenBurn, RecentTokenBurn,
     TokenBurnReport,
+};
+
+// Re-export structured escalation handlers and payloads
+pub use escalations::{
+    list_escalations, resolve_escalation, EscalationView, ListEscalationsQuery,
+    ResolveEscalationPayload,
 };
 
 // Metadata: [oversight]

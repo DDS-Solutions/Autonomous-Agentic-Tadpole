@@ -32,6 +32,8 @@ import { Neural_Map } from '../components/missions/Neural_Map';
 import { Agent_Team_View } from '../components/missions/Agent_Team_View';
 import { Buffered_Transcript_View } from '../components/transcript/Buffered_Transcript_View';
 import { Mission_History_View } from '../components/missions/history/Mission_History_View';
+import { Worktree_Diff_Panel } from '../components/oversight/Worktree_Diff_Panel';
+import { Mission_Control_Bar } from '../components/missions/Mission_Control_Bar';
 
 export default function Missions() {
     const {
@@ -448,6 +450,13 @@ export default function Missions() {
                                 on_unassign={(id) => unassign_agent_from_cluster(id, active_cluster.id)}
                                 on_set_alpha={(id) => set_alpha_node(active_cluster.id, id)}
                                 />
+
+                                <Mission_Control_Bar
+                                    agent_id={active_cluster.alpha_id}
+                                    agent_name={agents.find((a) => a.id === active_cluster.alpha_id)?.name}
+                                />
+
+                                <Worktree_Diff_Panel />
 
                                 <Buffered_Transcript_View 
                                     mission_id={active_cluster.id}

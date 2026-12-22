@@ -58,6 +58,9 @@ pub fn export_types() -> Result<(), Box<dyn std::error::Error>> {
     types.register::<crate::agent::types::ExecutionPlane>();
     types.register::<crate::agent::types::AcceptMode>();
     types.register::<crate::agent::types::Mandate>();
+    types.register::<crate::agent::types::VerificationCheckKind>();
+    types.register::<crate::agent::types::OversightDecisionContext>();
+    types.register::<crate::agent::types::ApprovalScope>();
     types.register::<crate::agent::types::TaskPayload>();
     types.register::<crate::agent::continuity::types::ScheduledJob>();
     types.register::<crate::agent::continuity::types::ScheduledJobRun>();

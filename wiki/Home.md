@@ -71,11 +71,11 @@ Open `http://localhost:5173` (fresh installs open the 4-step **First-Run Setup W
 
 1. **Local-first** — No cloud control plane required
 2. **3-Layer Architecture** — Directives → Orchestration (Rust) → Execution (Python)
-3. **Governed Execution** — Budget guards, approval queues, and audit trails on every action
-4. **Sovereign Security** — Zero-trust auth, shell scanning, constant-time token comparison
+3. **Governed Execution** — Decision-rich oversight cards, declarative Policy-as-Code with dry-run simulation, isolated Git worktree merge gates, live mid-flight steering, CAS branch replay, allowlisted Mandate DoD checks, and pausable budget envelopes
+4. **Sovereign Security** — Zero-trust auth (`ReadOnly`/`Operator`/`Admin`), dual-control oversight, shell scanning, constant-time token comparison, and `INV-009` invariant gates
 5. **Self-Annealing** — Errors update directives; the system grows stronger from every failure
 
 ---
-*Last updated: 2026-11-03 · v1.1.59 Agentic Engine Release*
+*Last updated: 2026-12-22 · v1.1.59 Command & Governance v2 Release*
 
 [//]: # (Metadata: [Home])

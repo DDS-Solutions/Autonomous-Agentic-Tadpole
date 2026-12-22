@@ -99,6 +99,8 @@ pub struct TaskPayload {
     pub cascade_routing: Option<bool>,
     #[serde(default, alias = "rootMissionId")]
     pub root_mission_id: Option<String>,
+    #[serde(default, alias = "isolatedWorktree")]
+    pub isolated_worktree: Option<bool>,
 }
 
 impl TaskPayload {
@@ -129,6 +131,7 @@ impl TaskPayload {
                 path_boundary: None,
                 budget_usd: self.budget_usd.unwrap_or(0.10),
                 delivery_target: self.primary_goal.clone(),
+                required_checks: None,
             }
         }
     }
@@ -172,6 +175,39 @@ pub struct SkillProposal {
 
 
 
+/// Decision-enrichment metadata attached to pending Oversight entries.
+/// Persisted in `oversight_log` so dual-control requirements survive restarts.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+pub struct OversightDecisionContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_preview: Option<String>,
+    #[serde(default)]
+    pub target_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blast_radius_count: Option<usize>,
+    #[serde(default)]
+    pub top_callers: Vec<String>,
+    #[serde(default)]
+    pub impacted_tests: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission_budget_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission_cost_usd: Option<f64>,
+    #[serde(default)]
+    pub dual_control_required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aletheia_verdict: Option<String>,
+}
+
+/// Scope of an Overlord approval decision.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ApprovalScope {
+    #[default]
+    Once,
+    Mission,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OversightEntry {
     pub id: String,
@@ -181,6 +217,8 @@ pub struct OversightEntry {
     pub skill_proposal: Option<SkillProposal>,
     pub status: String,
     pub created_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_context: Option<OversightDecisionContext>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, specta::Type)]
@@ -373,6 +411,10 @@ pub struct OversightDecision {
     pub decision: String,
     #[serde(default)]
     pub answer: Option<String>,
+    #[serde(default)]
+    pub scope: Option<ApprovalScope>,
+    #[serde(default)]
+    pub edited_params: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -67,7 +67,14 @@ export const Tooltip: React.FC<Tooltip_Props> = ({
         };
     }, [is_visible, update_position]);
 
+    useEffect(() => {
+        return () => {
+            if (timeout_ref.current) clearTimeout(timeout_ref.current);
+        };
+    }, []);
+
     const handle_mouse_enter = () => {
+        if (timeout_ref.current) clearTimeout(timeout_ref.current);
         timeout_ref.current = setTimeout(() => {
             update_position();
             set_is_visible(true);
@@ -79,12 +86,18 @@ export const Tooltip: React.FC<Tooltip_Props> = ({
         set_is_visible(false);
     };
 
+    const has_explicit_display = Boolean(
+        class_name && /\b(block|flex|inline-flex|grid)\b/.test(class_name)
+    );
+
     return (
         <div
             ref={trigger_ref}
-            className={clsx("inline-block", class_name)}
+            className={clsx(!has_explicit_display && "inline-block", class_name)}
             onMouseEnter={handle_mouse_enter}
             onMouseLeave={handle_mouse_leave}
+            onFocus={handle_mouse_enter}
+            onBlur={handle_mouse_leave}
         >
             {children}
             {createPortal(

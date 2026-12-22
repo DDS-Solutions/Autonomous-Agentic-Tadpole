@@ -80,13 +80,24 @@ export type AcceptMode = "auto" | "observe"
 
 /**
  * ### 📜 Protocol: Mandate
+ * Closed allowlist of deterministic verification gates enforceable by a `Mandate`.
+ * Arbitrary shell strings are strictly prohibited.
+ */
+export type VerificationCheckKind = "cargo_check" | "npm_lint" | "npm_test" | "parity_guard" | "security_scan"
+
+/**
  * Immutable execution envelope decoupling caller authorization ("who may ask")
  * from runtime execution scope ("what may run").
  * Strictly bounds Plane 1 (EngineMaintenance) and Plane 2 (SmbDigitalTwin) execution.
  */
-export type Mandate = { executionPlane: ExecutionPlane; acceptMode: AcceptMode; allowedTools?: string[] | null; pathBoundary?: string | null; budgetUsd: number; deliveryTarget?: string | null }
+export type Mandate = { executionPlane: ExecutionPlane; acceptMode: AcceptMode; allowedTools?: string[] | null; pathBoundary?: string | null; budgetUsd: number; deliveryTarget?: string | null; requiredChecks?: VerificationCheckKind[] | null }
 
-export type TaskPayload = { message: string; cluster_id: string | null; department: string | null; provider: ModelProvider | null; model_id: string | null; api_key: string | null; base_url: string | null; rpm: number | null; tpm: number | null; rpd: number | null; tpd: number | null; budget_usd: number | null; context_window?: number | null; input_cost_per_m?: number | null; output_cost_per_m?: number | null; swarm_depth: number | null; swarm_lineage: string[] | null; external_id: string | null; safe_mode: boolean | null; execution_mode?: ExecutionMode | null; analysis: boolean | null; traceparent: string | null; user_id?: string | null; context_files?: string[] | null; recent_findings?: string | null; structured_output?: boolean | null; primary_goal?: string | null; enabled_skills?: string[] | null; auto_resume?: boolean | null; execution_plane?: ExecutionPlane | null; accept_mode?: AcceptMode | null; mandate?: Mandate | null; workflow_id?: string | null; cascade_routing?: boolean | null; root_mission_id?: string | null }
+/**
+ * Scope of an Overlord approval decision.
+ */
+export type ApprovalScope = "once" | "mission"
+
+export type TaskPayload = { message: string; cluster_id: string | null; department: string | null; provider: ModelProvider | null; model_id: string | null; api_key: string | null; base_url: string | null; rpm: number | null; tpm: number | null; rpd: number | null; tpd: number | null; budget_usd: number | null; context_window?: number | null; input_cost_per_m?: number | null; output_cost_per_m?: number | null; swarm_depth: number | null; swarm_lineage: string[] | null; external_id: string | null; safe_mode: boolean | null; execution_mode?: ExecutionMode | null; analysis: boolean | null; traceparent: string | null; user_id?: string | null; context_files?: string[] | null; recent_findings?: string | null; structured_output?: boolean | null; primary_goal?: string | null; enabled_skills?: string[] | null; auto_resume?: boolean | null; execution_plane?: ExecutionPlane | null; accept_mode?: AcceptMode | null; mandate?: Mandate | null; workflow_id?: string | null; cascade_routing?: boolean | null; root_mission_id?: string | null; isolated_worktree?: boolean | null }
 
 /**
  * A single execution record for a `ScheduledJob`.

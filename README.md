@@ -22,7 +22,7 @@
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-SQLx-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 
-[Quick Start](#quick-start) • [Architecture](#architecture) • [API](#api) • [Configuration](#configuration) • [Verification](#verification) • [📚 Wiki](wiki/Home.md)
+[Quick Start](#quick-start) • [Use Cases](#real-world-use-cases) • [Architecture](#architecture) • [API](#api) • [Configuration](#configuration) • [Verification](#verification) • [📚 Wiki](wiki/Home.md)
 
 </div>
 
@@ -36,6 +36,44 @@
 Most agent frameworks stop at prompt orchestration. Autonomous Agentic Tadpole goes further: it combines a Rust control plane, a production-grade React operations console, SQLite-backed persistence, governance gates, skill execution, MCP tooling, model-provider management, and live telemetry into one local-first system.
 
 The result is a desktop-ready agent operations platform that can run missions, manage agent state, inspect model providers, schedule continuity jobs, surface security posture, and keep a durable audit trail without depending on a hosted control plane.
+
+## Real-World Use Cases
+
+<details>
+<summary><strong>Explore 6 High-Value Single-Workspace Use Cases</strong> (Click to expand)</summary>
+
+<br />
+
+Autonomous Agentic Tadpole excels anywhere **privacy, auditability, durable memory, and human-governed autonomy** matter more than casual chat. Even within a single dedicated workspace, the platform natively supports six high-impact operational roles:
+
+| # | Use Case | Core Subsystems Used | Best-Fit Operator |
+| :--- | :--- | :--- | :--- |
+| **1** | **Air-Gapped Codebase Guardian & PR Auditor** | `crates/tadpole-intelligence` (Symbol Graph, Blast Radius, Impacted Tests), Privacy Shield, `execution/security_scan.py`, `execution/parity_guard.py` | Regulated teams (FinTech, HealthTech, Gov/Defense) or IP-sensitive engineering orgs |
+| **2** | **Autonomous "Night-Shift" Repo Maintenance** | `Scheduled_Jobs`, `continuity` workflows, `Oversight_Dashboard`, `Standups`, `execution/backup_sqlite.py` | Solo founders and lean engineering teams running a flagship monorepo |
+| **3** | **Private SMB "Digital Twin" Back-Office** | `smb-digital-twin` execution plane, `Org_Chart` departments, `Missions`, OKF Knowledge Store, `budget_usd` caps | Agencies, legal/accounting/consulting firms, and SMB operators with confidential SOPs |
+| **4** | **Self-Healing Incident Forensics & Post-Mortem Station** | `Neural_Waterfall`, `execution/mission_diagnose.py`, `execution/verify_telemetry.py`, CAS session revert, QA-99 `execution/debrief_mission.py` | Platform and SRE engineers preventing repeat outages via durable fault registries |
+| **5** | **Local-vs-Cloud LLM Benchmark & Cost-Routing Lab** | `Model_Manager`, `Benchmark_Analytics`, `evals/run.py`, Ollama + Hybrid cloud cascade router, token/cost metering | AI engineers optimizing when free local models (`gemma4`) beat paid frontier models |
+| **6** | **Sovereign Solo-Founder / Researcher Command OS** | OKF Knowledge Graph (`Knowledge Mode`), BM25/Hybrid RAG, `Skills`/`Workflows`/`Hooks`, MCP host (`execution/tadpole_mcp_server.py`) | Power users who want a persistent, hackable, local-first AI operating system |
+
+### 1. Air-Gapped Codebase Guardian & PR Auditor
+Run Tree-sitter AST indexing, `/v1/intelligence/blast-radius`, token-budgeted `/v1/intelligence/resolve`, and `/v1/intelligence/impacted-tests` locally with `PRIVACY_MODE=true` and Ollama. Proprietary source code never leaves `127.0.0.1`, while every verification run enforces path containment, RBAC, and cryptographic audit trails.
+
+### 2. Autonomous "Night-Shift" Repo Maintenance
+Schedule recurring `continuity` jobs to run overnight hygiene — dependency vulnerability checks, doc/OpenAPI parity audits, lint/test sweeps, and verified SQLite backups. Safe observations roll up into morning `Standups`, while any mutating change pauses at the `Oversight_Dashboard` approval gate for quick human review.
+
+### 3. Private SMB "Digital Twin" Back-Office
+Deploy departmental specialist agents (`Org_Chart`) on the `smb-digital-twin` execution plane using deterministic 3-layer `directives/` + `execution/` SOPs, persistent OKF institutional memory, and hard `budget_usd` caps. Confidential client dossiers, financial checklists, and compliance workflows stay strictly on-premise.
+
+### 4. Self-Healing Incident Forensics & Post-Mortem Station
+Correlate W3C `traceparent` spans in `Neural_Waterfall` with SQLite mission logs via `execution/mission_diagnose.py` and `execution/verify_telemetry.py`, roll back bad states using CAS session history (`/v1/sovereign/missions/{id}/nodes/{node_id}/revert`), and run QA-99 `execution/debrief_mission.py` so root causes compound into `directives/LONG_TERM_MEMORY.md` and `directives/FAULT_REGISTRY.md`.
+
+### 5. Local-vs-Cloud LLM Benchmark & Cost-Routing Lab
+Compare local Ollama models (`gemma4`) head-to-head against frontier cloud models (Anthropic, OpenAI, Gemini, Groq, DeepSeek) on identical missions and `evals/tasks.json` benchmarks with live token-burn, latency, and USD metering — proving objectively when local execution suffices vs. when to cascade to cloud reasoning.
+
+### 6. Sovereign Solo-Founder / Researcher Command OS
+Combine the interactive OKF Knowledge Graph (`Knowledge Mode`), sub-millisecond BM25/Hybrid RAG, reusable custom `Skills`/`Workflows`/`Hooks`, `Template_Store` playbooks, and the local MCP server into a durable, restart-safe personal command center you fully own.
+
+</details>
 
 ## 🏆 Framework Comparison Matrix
 
@@ -102,7 +140,8 @@ The result is a desktop-ready agent operations platform that can run missions, m
 - **SpanWatchdog with Provider-Aware Leaked Span Reaping**: Background telemetry watchdog sweeping open spans with provider-specific TTLs (60s cloud, 300s local Ollama), emitting synthetic timeout events to prevent orphan spans from corrupting mission observability.
 - **Mission Benchmark Harness**: 5-scenario reproducible benchmark test harness (`tests/mission_bench/run.py` and `tests/mission_bench/judge.py`) asserting tool caching, loop prevention, monologue compression, SSRF security, and span watchdog timeout tracking.
 - **System Event Bus**: Combines Tokio channels with system triggers (file modifications, system load, webhooks) to spawn Continuity Jobs proactively.
-- **Git Worktree Sandboxing**: Lightweight VCS-level disk isolation (`server-rs/src/adapter/worktree.rs`) spawning temporary worktrees in `.tmp/worktrees/<task_id>`, ensuring collision-free concurrent agent branch editing, instantaneous rollbacks, and atomic diff-based review before merge.
+- **Git Worktree Sandboxing & Atomic Merge Gate**: Lightweight VCS-level disk isolation (`server-rs/src/adapter/worktree.rs`, `POST /v1/missions/{id}/worktrees/{proposal_id}/merge`) spawning isolated `.tmp/worktrees/<mission_id>` branches (forbidden in Chat/Plan/Safe/SMB planes per FR-11), blocking sensitive/oversized file staging, surfacing unified diffs in `Worktree_Diff_Panel`, and requiring Admin scope + clean working tree + serialized lock before atomic `--no-ff` merge.
+- **Command & Governance v2 (Decision-Rich Oversight, Policy-as-Code, Live Steering, CAS Replay, Mandate DoD & Pausable Budget Envelopes)**: Enriches pending HITL cards (`Oversight_Decision_Card`) with unified diff previews, non-blocking Symbol Graph blast radius, impacted tests, mission-scoped capability leases, and steerable rejections; evaluates prioritized declarative `policy_rules` with a zero-side-effect dry-run simulator (`POST /v1/oversight/security/policies/simulate`); steers running agents mid-flight (`POST /v1/agents/{id}/steer`); forks and replays historical CAS checkpoints (`POST /v1/sovereign/missions/{id}/nodes/{node_id}/replay`); gates `complete_mission` behind allowlisted `Mandate.requiredChecks` (`CargoCheck`, `NpmLint`, `NpmTest`, `ParityGuard`, `SecurityScan`) with dossier `mandate_scorecard`; and pauses 100% budget-capped missions for live Admin top-up via `oversight_escalations` (`Escalation_Brief_Panel`).
 - **Actor Idle Reaping & Hibernation**: Automated periodic sweep (`server-rs/src/agent/reaper.rs`) transitioning inactive swarm agents (>300s) from idle to suspended/hibernating state, reclaiming Tokio scheduler slots and in-memory caches.
 - **Decoupled Background Context Compaction**: Dispatches Tier 1 & Tier 2 context compaction onto background worker tasks (`server-rs/src/agent/context_manager.rs`), eliminating turn latency spikes during operator sessions.
 - **Keeps optional heavy features explicit**: vector memory and neural audio are Cargo features, disabled by default for lightweight local builds.
@@ -488,7 +527,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 | [🏠 Home](wiki/Home.md) | Overview, system diagram, quick-start TL;DR |
 | [🚀 Getting Started](wiki/Getting-Started.md) | Prerequisites, install, first run, Windows shortcuts |
 | [🏗️ Architecture](wiki/Architecture.md) | Engine boot, AppState hubs, router stack, agent pipeline, repo map |
-| [📡 API Reference](wiki/API-Reference.md) | REST/WebSocket endpoint catalog and schemas (145 routes across `/v1`, `/health`, `/metrics`) |
+| [📡 API Reference](wiki/API-Reference.md) | REST/WebSocket endpoint catalog and schemas (156 routes across `/v1`, `/health`, `/metrics`) |
 | [⚙️ Configuration](wiki/Configuration.md) | Every env var, Cargo feature flag, and provider key |
 | [🔐 Security Model](wiki/Security-Model.md) | Auth, token rotation, MCP sandboxing, audit trail, budget guard |
 | [🏥 Operations Manual](wiki/Operations-Manual.md) | Backup/restore, token rotation runbook, Grafana, GDPR, shutdown |
@@ -505,7 +544,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 ### 🛡️ Swarm Execution & Token Safeguards
 - **24KB Tool Observation Compactor** (`server-rs/src/agent/runner/turn_compactor.rs`, `server-rs/src/agent/runner/intelligence/mod.rs`): Automatically bounds inline tool observations. Outputs exceeding 24KB (24,000 characters) are flushed to `.tmp/tool_overflow/` with safe UTF-8 codepoint boundary slicing, preserving a 300-character preview and exact file reference pointer to eliminate context window overflow crashes.
 - **Sliding-Window Cyclic Loop Detector** (`server-rs/src/agent/runner/loop_detector.rs`): `DoomLoopDetector` tracks a 16-signature history of SHA-256 normalized tool calls across periods 1 to 4. Features a 2-stage defensive circuit breaker: `LoopCheckResult::Warning` injects steering advisories, and `LoopCheckResult::Terminal` immediately halts repetitive execution loops to prevent runaway token exhaustion.
-- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing all 154 frontend TSX components (plus `.ts` hooks/services) against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance).
+- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing all 160 frontend TSX components (plus `.ts` hooks/services) against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance).
 
 ### 🔍 Error Reporting & Telemetry Resilience
 - **Persistent Telemetry Event Bridging** (`server-rs/src/telemetry/mod.rs`, `server-rs/src/telemetry/bridge.rs`): `TelemetryLayer::on_event` broadcasts structured `trace:event` signals to `TELEMETRY_TX`, which persists error events to SQLite `mission_logs`.

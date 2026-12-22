@@ -140,6 +140,7 @@ impl AgentRunner {
             skill_proposal: None,
             status: "flagged_injection".to_string(),
             created_at: chrono::Utc::now().to_rfc3339(),
+                decision_context: None,
         };
         self.state.comms.oversight_queue.insert(entry_id, entry);
     }

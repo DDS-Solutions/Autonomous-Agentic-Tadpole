@@ -69,7 +69,10 @@ pub fn export_bindings() {
     export_type!(ExecutionMode);
     export_type!(ExecutionPlane);
     export_type!(AcceptMode);
+    export_type!(VerificationCheckKind);
     export_type!(Mandate);
+    export_type!(OversightDecisionContext);
+    export_type!(ApprovalScope);
     export_type!(TaskPayload);
     export_type!(ScheduledJob);
     export_type!(ScheduledJobRun);

@@ -77,7 +77,25 @@ pub async fn kill_agents(
     for id in &pending_ids {
         state.comms.oversight_queue.remove(id);
         if let Some((_, resolver)) = state.comms.oversight_resolvers.remove(id) {
-            let _ = resolver.send(false); // reject
+            let _ = resolver.send(crate::state::hubs::comm::OversightResolution::rejected());
+        }
+    }
+
+    // Abort any missions paused on active escalations (e.g., budget top-up)
+    let escalation_ids: Vec<String> = state
+        .comms
+        .escalation_resolvers
+        .iter()
+        .map(|e| e.key().clone())
+        .collect();
+    for id in &escalation_ids {
+        if let Some((_, resolver)) = state.comms.escalation_resolvers.remove(id) {
+            let _ = resolver.send(crate::state::hubs::comm::EscalationResolution {
+                action: "abort".to_string(),
+                note: Some("Killed by operator kill switch".to_string()),
+                new_budget_usd: None,
+                resolved_by: "kill_switch".to_string(),
+            });
         }
     }
 

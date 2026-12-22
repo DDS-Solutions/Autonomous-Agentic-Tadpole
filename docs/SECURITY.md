@@ -35,8 +35,8 @@ The auth middleware is implemented in `server-rs/src/middleware/auth.rs` and use
 ### Token Rotation Grace Window
 During active token rotation runbooks, the engine supports a phased token validation window:
 *   `NEURAL_TOKEN`: Matches the primary system token (`Operator` scope when `NEURAL_TOKEN_ADMIN` is configured; backward-compatible `Admin` scope in single-token local dev).
-*   `NEURAL_TOKEN_ADMIN`: Optional dedicated `Admin`-scope token required for destructive host/deploy/template/script/provider/MCP/governance mutation routes (`/v1/engine/deploy`, `/v1/engine/pre-pr`, `/v1/engine/kill`, `/v1/engine/shutdown`, `POST /v1/engine/templates/install`, `DELETE /v1/engine/templates/{id}`, `PUT`/`DELETE` `/v1/skills/{scripts,workflows,hooks}/*`, `POST /v1/skills/register`, `POST /v1/skills/promote`, `POST /v1/skills/proposals/{id}/resolve`, `POST /v1/skills/mcp-tools/{name}/execute`, `POST /v1/mcp/message`, `POST /v1/api/pull`, mutating `/v1/model-manager/*` including `providers/{id}/test`, mutating `/v1/oversight/security/*`, `PUT /v1/oversight/settings`, mutating `/v1/governance/blueprints*`, mutating `/v1/continuity/*`, `POST /v1/agents/{id}/skills/{skill_id}/approve`) when set.
-*   `NEURAL_TOKEN_READONLY`: Optional `ReadOnly`-scope token restricted strictly to safe `GET`/`HEAD`/`OPTIONS` observability endpoints without WebSocket upgrades or long-lived MCP SSE streams (`/v1/mcp/sse`).
+*   `NEURAL_TOKEN_ADMIN`: Optional dedicated `Admin`-scope token required for destructive host/deploy/template/script/provider/MCP/governance mutation routes (`/v1/engine/deploy`, `/v1/engine/pre-pr`, `/v1/engine/kill`, `/v1/engine/shutdown`, `POST /v1/engine/templates/install`, `DELETE /v1/engine/templates/{id}`, `PUT`/`DELETE` `/v1/skills/{scripts,workflows,hooks}/*`, `POST /v1/skills/register`, `POST /v1/skills/promote`, `POST /v1/skills/proposals/{id}/resolve`, `POST /v1/skills/mcp-tools/{name}/execute`, `POST /v1/mcp/message`, `POST /v1/api/pull`, mutating `/v1/model-manager/*` including `providers/{id}/test`, mutating `/v1/oversight/security/*` except ReadOnly `POST /v1/oversight/security/policies/simulate`, `PUT /v1/oversight/settings`, mutating `/v1/governance/blueprints*`, mutating `/v1/continuity/*`, `POST /v1/missions/{id}/worktrees/{proposal_id}/merge`, `POST /v1/agents/{id}/skills/{skill_id}/approve`, dual-control oversight approvals, and `top_up_budget` escalation resolutions) when set.
+*   `NEURAL_TOKEN_READONLY`: Optional `ReadOnly`-scope token restricted strictly to safe `GET`/`HEAD`/`OPTIONS` observability endpoints and the zero-side-effect `POST /v1/oversight/security/policies/simulate` dry-run evaluator without WebSocket upgrades or long-lived MCP SSE streams (`/v1/mcp/sse`).
 *   `NEURAL_TOKEN_NEW`: Accepts the newly rotated token to allow phased rolling upgrades.
 *   `NEURAL_TOKEN_OLD`: Accepts the deprecated token within a strictly bounded window.
 *   `NEURAL_TOKEN_ROTATED_AT`: Unix epoch timestamp in seconds (`u64`) marking the exact inception of key rotation.
@@ -243,8 +243,13 @@ The platform enforces zero-trust controls over multi-turn agent reasoning and to
    - Prevents agent deception and premature task completion by verifying the physical presence of all declared files on disk prior to marking a mission as `Completed`.
    - Missing artifacts raise `ToolExecutionError::Validation`, blocking transition to terminal success state.
 
-4. **Financial Cap Fallback & Loop Termination**:
-   - Pre-turn budget gate checks expenditure before each LLM invocation, falling back to a hard `$10.00` safety limit (`DEFAULT_BUDGET_LIMIT_USD`).
-   - Tool recursion tracker halts identical consecutive tool executions at 5 attempts via `RunnerError::RecursionBlocked`.
+4. **Financial Cap Fallback, Pausable Budget Envelopes & Loop Termination**:
+   - Pre-turn budget gate tracks a shared micro-USD atomic cap (`budget_limit_micro_usd`), emitting a `75%` soft warning (`budget:soft_warning`) and pausing at `100%` via `oversight_escalations` (`reason = 'budget_envelope'`) so an Admin can top up the budget live without losing mission state, backed by `15s` heartbeat keepalive and `EscalationDropGuard` cleanup on cancel/timeout.
+   - Tool recursion tracker halts identical consecutive tool executions at 5 attempts via `RunnerError::RecursionBlocked` and files a `doom_loop` escalation brief.
+
+5. **Declarative Policy-as-Code, Dual-Control Oversight & Worktree Merge Gate (`INV-009`)**:
+   - Prioritized `policy_rules` support glob path matching (`server-rs/src/security/**`, `server-rs/src/middleware/auth.rs`, `.env*`, etc.) and `dual_control` actions persisted durably in `oversight_log.dual_control_required`, requiring `Admin` scope and blocking mission-scoped leases or single-key `a` approval.
+   - Isolated Git worktrees (`isolated_worktree: true`) are forbidden in Chat/Plan/Safe Mode and SMB Digital Twin planes (FR-11), refuse sensitive dotenv, PEM/key, or OAuth credential/token JSON files and files `> 2 MiB` before staging, reject dirty working trees / merge conflicts with `409 Conflict`, and require `Admin` scope + `worktree_merge_lock` serialization for atomic `--no-ff` merges.
+   - Allowlisted `Mandate.requiredChecks` (`CargoCheck`, `NpmLint`, `NpmTest`, `ParityGuard`, `SecurityScan`) run inside `ctx.workspace_root` with cleared environment and no shell interpolation, gating `complete_mission` via structured `execute_tool_with_status` outcomes.
 
 [//]: # (Metadata: [SECURITY])

@@ -214,6 +214,9 @@ mod suite {
                 oversight_queue: dashmap::DashMap::new(),
                 oversight_resolvers: dashmap::DashMap::new(),
                 oversight_answers: dashmap::DashMap::new(),
+                mission_leases: dashmap::DashMap::new(),
+                steering_queues: dashmap::DashMap::new(),
+                escalation_resolvers: dashmap::DashMap::new(),
                 active_runners: dashmap::DashMap::new(),
                 mission_contexts: dashmap::DashMap::new(),
                 mission_handles: dashmap::DashMap::new(),
@@ -304,6 +307,7 @@ mod suite {
                     crate::agent::runner::tools::cache::SharedToolCache::new(),
                 )),
                 inference_semaphore: Arc::new(tokio::sync::Semaphore::new(4)),
+                worktree_merge_lock: Arc::new(tokio::sync::Mutex::new(())),
                 #[cfg(feature = "vector-memory")]
                 vector_memory: tokio::sync::OnceCell::new(),
                 #[cfg(feature = "vector-memory")]

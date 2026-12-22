@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { MissionSummaryItem } from '../../../types/mission_dossier';
 import { Tooltip } from '../../ui';
+import { format_mission_title } from '../../../utils/mission_format';
 
 interface MissionCatalogSidebarProps {
     missions: MissionSummaryItem[];
@@ -123,7 +124,7 @@ export const Mission_Catalog_Sidebar: React.FC<MissionCatalogSidebarProps> = ({
     };
 
     return (
-        <aside className="w-80 md:w-96 flex flex-col h-full bg-zinc-950 border-r border-zinc-800 select-none">
+        <aside className="w-full lg:w-80 xl:w-96 lg:shrink-0 flex flex-col max-h-[42vh] lg:max-h-none lg:h-full bg-zinc-950 border-b lg:border-b-0 lg:border-r border-zinc-800 select-none">
             {/* Header / Search Area */}
             <div className="p-4 border-b border-zinc-800 flex flex-col gap-3 bg-zinc-900/40 backdrop-blur-md">
                 <div className="flex items-center justify-between">
@@ -211,13 +212,14 @@ export const Mission_Catalog_Sidebar: React.FC<MissionCatalogSidebarProps> = ({
                 ) : (
                     missions.map((m) => {
                         const is_selected = selected_id === m.id;
+                        const display_title = format_mission_title(m.title);
                         return (
                             <div
                                 key={m.id}
                                 role="button"
                                 tabIndex={0}
                                 aria-pressed={is_selected}
-                                aria-label={`Select mission ${m.title || m.id}`}
+                                aria-label={`Select mission ${display_title}`}
                                 onClick={() => on_select_mission(m.id)}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter' || e.key === ' ') {
@@ -239,8 +241,11 @@ export const Mission_Catalog_Sidebar: React.FC<MissionCatalogSidebarProps> = ({
                                                 {m.id}
                                             </span>
                                         </div>
-                                        <h3 className="text-xs font-semibold text-zinc-200 group-hover:text-cyan-200 transition-colors line-clamp-1">
-                                            {m.title || 'Untitled Mission'}
+                                        <h3
+                                            title={display_title}
+                                            className="text-xs font-semibold text-zinc-200 group-hover:text-cyan-200 transition-colors line-clamp-1"
+                                        >
+                                            {display_title}
                                         </h3>
                                     </div>
                                     <Tooltip

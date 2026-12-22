@@ -68,6 +68,9 @@ export function useOversightHotkeys({
                 e.preventDefault();
                 on_request_batch_approve();
             } else if (e.key === 'a' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+                if (focused_item.decision_context?.dual_control_required) {
+                    return;
+                }
                 e.preventDefault();
                 void on_decide(focused_item.id, 'approved');
             } else if (e.key === 'r' && !e.ctrlKey && !e.metaKey) {

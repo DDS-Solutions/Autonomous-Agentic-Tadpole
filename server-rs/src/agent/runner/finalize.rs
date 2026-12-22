@@ -59,6 +59,66 @@ impl AgentRunner {
 
         self.persist_terminal_state(ctx, usage, false, output_text).await?;
 
+        // Phase 3: Commit isolated Git worktree changes into a reviewable merge proposal
+        if let Some(ref sandbox) = ctx.worktree_sandbox {
+            let sb = sandbox.clone();
+            let commit_msg = format!("Tadpole mission {} snapshot (agent {})", ctx.mission_id, ctx.agent_id);
+            match tokio::task::spawn_blocking(move || sb.commit_snapshot(&commit_msg)).await {
+                Ok(Ok(stats)) if stats.files_changed > 0 => {
+                    let proposal_id = format!("wt-{}", uuid::Uuid::new_v4());
+                    let insert_res = sqlx::query(
+                        "INSERT INTO worktree_proposals \
+                         (id, mission_id, agent_id, branch_name, base_commit, worktree_path, status, diff_sha256, files_changed, insertions, deletions, diff_preview) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'open', ?7, ?8, ?9, ?10, ?11)",
+                    )
+                    .bind(&proposal_id)
+                    .bind(&ctx.mission_id)
+                    .bind(&ctx.agent_id)
+                    .bind(&sandbox.branch_name)
+                    .bind(&sandbox.base_ref)
+                    .bind(sandbox.worktree_path.to_string_lossy().to_string())
+                    .bind(&stats.diff_hash)
+                    .bind(stats.files_changed as i64)
+                    .bind(stats.additions as i64)
+                    .bind(stats.deletions as i64)
+                    .bind(&stats.diff_preview)
+                    .execute(&self.state.resources.pool)
+                    .await;
+
+                    if let Err(e) = insert_res {
+                        tracing::error!("🚨 [Worktree] Failed to persist worktree proposal: {}", e);
+                    } else {
+                        self.state.emit_event(serde_json::json!({
+                            "type": "worktree:proposal_created",
+                            "proposal_id": proposal_id,
+                            "mission_id": ctx.mission_id,
+                            "agent_id": ctx.agent_id,
+                            "branch_name": sandbox.branch_name,
+                            "files_changed": stats.files_changed,
+                            "additions": stats.additions,
+                            "deletions": stats.deletions
+                        }));
+                    }
+                }
+                Ok(Ok(_)) => {
+                    // Zero files changed: clean up empty worktree automatically
+                    let sb_cleanup = sandbox.clone();
+                    let _ = tokio::task::spawn_blocking(move || sb_cleanup.cleanup()).await;
+                }
+                Ok(Err(e)) => {
+                    tracing::warn!("⚠️ [Worktree] Snapshot commit blocked/failed for mission {}: {}", ctx.mission_id, e);
+                    self.broadcast_agent(
+                        ctx,
+                        &format!("⚠️ Worktree snapshot blocked: {}", e),
+                        "warning",
+                    );
+                }
+                Err(e) => {
+                    tracing::error!("🚨 [Worktree] Snapshot worker join error: {}", e);
+                }
+            }
+        }
+
         // Delivery formatting
         let mut final_delivery = output_text.trim().to_string();
         if final_delivery.is_empty() {

@@ -119,6 +119,21 @@ impl AgentRunner {
             )));
         }
 
+        // FR-11: Isolated Git worktrees are strictly forbidden in Chat/Plan/Safe Mode and SMB Digital Twin plane.
+        if payload.isolated_worktree == Some(true) {
+            let mode = payload.resolved_execution_mode();
+            let mandate = payload.resolved_mandate();
+            if mode.is_safe_mode()
+                || payload.safe_mode == Some(true)
+                || mandate.execution_plane == crate::agent::types::ExecutionPlane::SmbDigitalTwin
+                || payload.execution_plane == Some(crate::agent::types::ExecutionPlane::SmbDigitalTwin)
+            {
+                return Err(AppError::Forbidden(
+                    "Isolated Git worktrees are prohibited in Chat/Plan/Safe Mode and SMB Digital Twin plane (FR-11)".to_string(),
+                ));
+            }
+        }
+
         let lineage = payload.swarm_lineage.as_deref().unwrap_or(&[]);
         let lineage_depth = lineage.len() as u32;
         let depth = std::cmp::max(payload.swarm_depth.unwrap_or(0), lineage_depth);
@@ -228,7 +243,7 @@ impl AgentRunner {
             .observed_max_depth
             .fetch_max(depth, std::sync::atomic::Ordering::Relaxed);
 
-        let mission_title = payload.message.chars().take(50).collect::<String>() + "...";
+        let mission_title = crate::agent::socratic::extract_mission_title(&payload.message, 80);
 
         // 🏥 [Health Check] Failure Rate Throttling
         if let Some(agent) = self.state.registry.agents.get(agent_id) {
@@ -437,6 +452,28 @@ mod tests {
         let result = runner.validate_input("some-agent", &payload);
         assert!(result.is_err());
         assert!(format!("{}", result.unwrap_err()).contains("message too long"));
+    }
+
+    #[tokio::test]
+    async fn test_validate_input_fr11_blocks_worktree_in_safe_or_smb_plane() {
+        let state = Arc::new(AppState::new_minimal_mock().await);
+        let runner = AgentRunner::new(state);
+
+        let chat_wt = TaskPayload {
+            message: "Edit in worktree".to_string(),
+            execution_mode: Some(crate::agent::types::ExecutionMode::Chat),
+            isolated_worktree: Some(true),
+            ..Default::default()
+        };
+        assert!(matches!(runner.validate_input("a1", &chat_wt), Err(AppError::Forbidden(_))));
+
+        let smb_wt = TaskPayload {
+            message: "Edit in worktree".to_string(),
+            execution_plane: Some(crate::agent::types::ExecutionPlane::SmbDigitalTwin),
+            isolated_worktree: Some(true),
+            ..Default::default()
+        };
+        assert!(matches!(runner.validate_input("a1", &smb_wt), Err(AppError::Forbidden(_))));
     }
 
     #[tokio::test]

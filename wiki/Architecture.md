@@ -192,16 +192,17 @@ Autonomous-Agentic-Tadpole/
 │
 ├── server-rs/
 │   ├── src/
+│   │   ├── adapter/              Filesystem & isolated Git worktree merge-gate sandboxes
 │   │   ├── agent/                Agent runner, MCP host, knowledge store
-│   │   │   ├── runner/           Execution pipeline (10 stages)
+│   │   │   ├── runner/           Execution pipeline (DoD verification gates, steering, pausable budget envelopes)
 │   │   │   ├── socratic.rs       0-Turn Socratic Context Contracts
 │   │   │   ├── knowledge_store/  IKS — durable semantic memory
 │   │   │   └── mcp/              MCP host and tool registry
-│   │   ├── db/                   Modular SQLite init, migrations, contract tests
+│   │   ├── db/                   Modular SQLite init, migrations (incl. Command & Governance v2), contract tests
 │   │   ├── intelligence/         Symbol graph, context resolution, blast-radius
-│   │   ├── middleware/           Auth, rate-limit, boot-gate, headers
-│   │   ├── routes/               All /v1 endpoint handlers
-│   │   ├── security/             Audit trail, budget, scanner, permissions
+│   │   ├── middleware/           Auth (ReadOnly/Operator/Admin), rate-limit, boot-gate, headers
+│   │   ├── routes/               All /v1 endpoint handlers (oversight, worktrees, escalations, replay, steering)
+│   │   ├── security/             Audit trail, budget, scanner, declarative Policy-as-Code permissions
 │   │   ├── services/             ACL, discovery, swarm services
 │   │   ├── state/                AppState + all hubs
 │   │   ├── startup/              Boot sequence + service modules

@@ -100,9 +100,16 @@ impl AgentRunner {
         let mut output_text = String::new();
         let mut usage: Option<crate::agent::types::TokenUsage> = None;
         let mut turn_count = 0;
-        let mut conversation_history = vec![format!("USER: {}", payload.message)];
+        let mut conversation_history = if let Some(ref seed) = effective_ctx.seed_history {
+            let mut h = seed.clone();
+            h.push(format!("USER: {}", payload.message));
+            h
+        } else {
+            vec![format!("USER: {}", payload.message)]
+        };
         let max_turns = effective_ctx.max_turns;
         let mut running_cost: f64 = effective_ctx.current_cost_usd;
+        let mut soft_budget_warned = false;
 
         let tool_repetition_tracker = Arc::new(parking_lot::Mutex::new(
             std::collections::HashMap::<(String, String), usize>::new(),
@@ -127,8 +134,37 @@ impl AgentRunner {
                 effective_ctx.agent_id
             );
 
-            // Pre-turn financial gate
-            let effective_budget = if effective_ctx.budget_usd > 0.0 {
+            // Phase 4: Drain live Overlord mid-flight steering directives
+            if let Some((_, mut queued)) = self.state.comms.steering_queues.remove(&effective_ctx.agent_id) {
+                while let Some(dir) = queued.pop_front() {
+                    let directive_line = format!(
+                        "[OVERLORD STEERING DIRECTIVE ({})]: {}",
+                        dir.priority.to_uppercase(),
+                        dir.message
+                    );
+                    conversation_history.push(format!("USER: {}", directive_line));
+                    let parent_id = effective_ctx.active_node_id.lock().clone();
+                    if let Ok(new_id) = self
+                        .append_to_journal(&effective_ctx, "user", &directive_line, parent_id, None)
+                        .await
+                    {
+                        *effective_ctx.active_node_id.lock() = Some(new_id);
+                    }
+                    self.broadcast_agent(
+                        &effective_ctx,
+                        &format!("🧭 Applied Overlord steering directive ({})", dir.priority),
+                        "info",
+                    );
+                }
+            }
+
+            // Pre-turn unified financial envelope (75% soft warning, 100% pause-for-top-up)
+            let live_micros = effective_ctx
+                .budget_limit_micro_usd
+                .load(std::sync::atomic::Ordering::SeqCst);
+            let mut effective_budget = if live_micros > 0 {
+                (live_micros as f64) / 1_000_000.0
+            } else if effective_ctx.budget_usd > 0.0 {
                 effective_ctx.budget_usd
             } else if effective_ctx.budget_limit_usd > 0.0 {
                 effective_ctx.budget_limit_usd
@@ -136,26 +172,63 @@ impl AgentRunner {
                 crate::agent::constants::DEFAULT_BUDGET_LIMIT_USD
             };
 
+            if !soft_budget_warned && effective_budget > 0.0 && running_cost >= effective_budget * 0.75 && running_cost < effective_budget {
+                soft_budget_warned = true;
+                self.broadcast_agent(
+                    &effective_ctx,
+                    &format!(
+                        "⚠️ Budget Envelope Warning: 75% threshold reached (${:.4} / ${:.2}).",
+                        running_cost, effective_budget
+                    ),
+                    "warning",
+                );
+                self.state.emit_event(serde_json::json!({
+                    "type": "budget:soft_warning",
+                    "mission_id": effective_ctx.mission_id,
+                    "agent_id": effective_ctx.agent_id,
+                    "cost_usd": running_cost,
+                    "budget_usd": effective_budget
+                }));
+            }
+
             if running_cost >= effective_budget {
                 tracing::warn!(
-                    "💰 [Intelligence] Budget limit reached before Turn {} for agent {} (${:.4} >= ${:.4})",
+                    "💰 [Intelligence] Budget limit reached before Turn {} for agent {} (${:.4} >= ${:.4}) — pausing for Overlord top-up",
                     turn_count,
                     effective_ctx.agent_id,
                     running_cost,
                     effective_budget
                 );
-                self.broadcast_agent(
-                    &effective_ctx,
-                    "Budget limit reached. Quiescing mission.",
-                    "warn",
-                );
-                return Ok(IntelligenceOutput {
-                    text: format!(
-                        "{} (Halting: Mission Budget Cap Exceeded)",
-                        scrub_mythos_tags(&output_text)
-                    ),
-                    usage,
-                });
+                match self
+                    .await_budget_envelope_escalation(&effective_ctx, running_cost, effective_budget)
+                    .await
+                {
+                    Ok(Some(new_cap)) if new_cap > running_cost => {
+                        effective_budget = new_cap;
+                        effective_ctx.budget_usd = new_cap;
+                        effective_ctx.budget_limit_usd = new_cap;
+                        soft_budget_warned = false;
+                        self.broadcast_agent(
+                            &effective_ctx,
+                            &format!("✅ Budget topped up to ${:.2}. Resuming mission.", effective_budget),
+                            "success",
+                        );
+                    }
+                    _ => {
+                        self.broadcast_agent(
+                            &effective_ctx,
+                            "Budget limit reached. Quiescing mission.",
+                            "warn",
+                        );
+                        return Ok(IntelligenceOutput {
+                            text: format!(
+                                "{} (Halting: Mission Budget Cap Exceeded)",
+                                scrub_mythos_tags(&output_text)
+                            ),
+                            usage,
+                        });
+                    }
+                }
             }
 
             self.state
@@ -203,20 +276,38 @@ impl AgentRunner {
                     );
                 }
 
-                // Intra-turn budget check
-                match self.check_budget(ctx, &mut running_cost, 0.0, "").await {
+                // Intra-turn budget check (H-3: uses live effective_ctx and routes breach through pausable top-up)
+                match self.check_budget(&effective_ctx, &mut running_cost, 0.0, "").await {
                     Ok(Some(_)) => {
-                        tracing::warn!(
-                            "💰 [Mythos] Budget breach mid-recurrence for agent {}",
-                            ctx.agent_id
-                        );
-                        return Ok(IntelligenceOutput {
-                            text: format!(
-                                "{} (Halting: Budget Exceeded)",
-                                scrub_mythos_tags(&output_text)
-                            ),
-                            usage,
-                        });
+                        let cur_cap = {
+                            let m = effective_ctx
+                                .budget_limit_micro_usd
+                                .load(std::sync::atomic::Ordering::SeqCst);
+                            if m > 0 { (m as f64) / 1_000_000.0 } else { effective_ctx.budget_usd }
+                        };
+                        match self
+                            .await_budget_envelope_escalation(&effective_ctx, running_cost, cur_cap)
+                            .await
+                        {
+                            Ok(Some(new_cap)) if new_cap > running_cost => {
+                                effective_ctx.budget_usd = new_cap;
+                                effective_ctx.budget_limit_usd = new_cap;
+                                soft_budget_warned = false;
+                            }
+                            _ => {
+                                tracing::warn!(
+                                    "💰 [Mythos] Budget breach mid-recurrence for agent {}",
+                                    effective_ctx.agent_id
+                                );
+                                return Ok(IntelligenceOutput {
+                                    text: format!(
+                                        "{} (Halting: Budget Exceeded)",
+                                        scrub_mythos_tags(&output_text)
+                                    ),
+                                    usage,
+                                });
+                            }
+                        }
                     }
                     Err(e) => return Err((e, usage)),
                     Ok(None) => {}

@@ -17,6 +17,8 @@ use super::error::ToolExecutionError;
 pub struct ValidationResult {
     pub oversight_required: bool,
     pub oversight_reason: String,
+    pub dual_control_required: bool,
+    pub aletheia_verdict: Option<String>,
 }
 
 #[async_trait::async_trait]
@@ -31,6 +33,7 @@ impl SecurityManager for DefaultSecurityManager {
     async fn pre_validate(&self, runner: &AgentRunner, ctx: &RunContext, fc: &ToolCall) -> Result<ValidationResult, ToolExecutionError> {
         let mut trigger_oversight = false;
         let mut oversight_reason = String::new();
+        let mut dual_control_required = false;
         let normalized_name = super::normalize_tool_name(&fc.name);
 
         // 🛡️ [FR-11 Permission Firewall] Plane 2: SMB-Digital-Twin Boundary Enforcement
@@ -152,44 +155,90 @@ impl SecurityManager for DefaultSecurityManager {
             }
         }
 
-        // 3. [Dynamic Policy] Check SQLite-backed PermissionPolicy
-        let mut policy_mode = {
-            let mode = runner.state.security.permission_policy.get_mode(&fc.name, &ctx.agent_id).await;
-            if mode == crate::security::permissions::PermissionMode::Prompt && normalized_name != fc.name {
-                let norm_mode = runner.state.security.permission_policy.get_mode(&normalized_name, &ctx.agent_id).await;
-                if norm_mode != crate::security::permissions::PermissionMode::Prompt {
-                    norm_mode
+        // 3. [Dynamic Policy] Evaluate declarative Policy-as-Code rules + legacy permission_policies
+        let target_path_opt = extract_path_arg(&fc.args).map(|p| p.replace('\\', "/"));
+        let privacy_mode = runner
+            .state
+            .governance
+            .privacy_mode
+            .load(std::sync::atomic::Ordering::Acquire);
+        let eval_ctx = crate::security::permissions::PolicyEvalContext {
+            tool_name: normalized_name.clone(),
+            path: target_path_opt,
+            agent_id: Some(ctx.agent_id.clone()),
+            estimated_cost_usd: Some(ctx.budget_usd),
+            privacy_mode,
+        };
+        let policy_eval = runner.state.security.permission_policy.evaluate(&eval_ctx).await;
+
+        if policy_eval.matched_rule_id.is_some() {
+            match policy_eval.effective_action.as_str() {
+                "deny" => {
+                    return Err(ToolExecutionError::SecurityBlocked(policy_eval.reason));
+                }
+                "dual_control" => {
+                    trigger_oversight = true;
+                    dual_control_required = true;
+                    oversight_reason = policy_eval.reason;
+                }
+                "prompt" => {
+                    trigger_oversight = true;
+                    if policy_eval.require_admin {
+                        dual_control_required = true;
+                    }
+                    oversight_reason = policy_eval.reason;
+                }
+                "allow" => {
+                    if policy_eval.require_admin {
+                        trigger_oversight = true;
+                        dual_control_required = true;
+                        oversight_reason = policy_eval.reason;
+                    }
+                }
+                _ => {
+                    trigger_oversight = true;
+                    oversight_reason = policy_eval.reason;
+                }
+            }
+        } else {
+            let mut policy_mode = {
+                let mode = runner.state.security.permission_policy.get_mode(&fc.name, &ctx.agent_id).await;
+                if mode == crate::security::permissions::PermissionMode::Prompt && normalized_name != fc.name {
+                    let norm_mode = runner.state.security.permission_policy.get_mode(&normalized_name, &ctx.agent_id).await;
+                    if norm_mode != crate::security::permissions::PermissionMode::Prompt {
+                        norm_mode
+                    } else {
+                        mode
+                    }
                 } else {
                     mode
                 }
-            } else {
-                mode
-            }
-        };
+            };
 
-        // If the mode defaulted to Prompt (no explicit rule in permission_policies)
-        // and Auto-Approve Safe Skills is enabled, allow safe read-only skills to pass through.
-        let has_explicit = runner.state.security.permission_policy.has_explicit_policy(&fc.name, &ctx.agent_id)
-            || runner.state.security.permission_policy.has_explicit_policy(&normalized_name, &ctx.agent_id);
+            // If the mode defaulted to Prompt (no explicit rule in permission_policies)
+            // and Auto-Approve Safe Skills is enabled, allow safe read-only skills to pass through.
+            let has_explicit = runner.state.security.permission_policy.has_explicit_policy(&fc.name, &ctx.agent_id)
+                || runner.state.security.permission_policy.has_explicit_policy(&normalized_name, &ctx.agent_id);
 
-        if policy_mode == crate::security::permissions::PermissionMode::Prompt && !has_explicit {
-            let is_safe = is_safe_skill(&fc.name, &normalized_name, runner);
-            let auto_approve = runner.state.governance.auto_approve_safe_skills.load(std::sync::atomic::Ordering::Relaxed);
-            if is_safe && auto_approve {
-                tracing::info!("⚡ [Security] Auto-confirming safe skill pass-through for '{}'", fc.name);
-                policy_mode = crate::security::permissions::PermissionMode::Allow;
+            if policy_mode == crate::security::permissions::PermissionMode::Prompt && !has_explicit {
+                let is_safe = is_safe_skill(&fc.name, &normalized_name, runner);
+                let auto_approve = runner.state.governance.auto_approve_safe_skills.load(std::sync::atomic::Ordering::Relaxed);
+                if is_safe && auto_approve {
+                    tracing::info!("⚡ [Security] Auto-confirming safe skill pass-through for '{}'", fc.name);
+                    policy_mode = crate::security::permissions::PermissionMode::Allow;
+                }
             }
-        }
 
-        match policy_mode {
-            crate::security::permissions::PermissionMode::Deny => {
-                return Err(ToolExecutionError::SecurityBlocked(format!("Policy for '{}' is set to DENY", fc.name)));
+            match policy_mode {
+                crate::security::permissions::PermissionMode::Deny => {
+                    return Err(ToolExecutionError::SecurityBlocked(format!("Policy for '{}' is set to DENY", fc.name)));
+                }
+                crate::security::permissions::PermissionMode::Prompt => {
+                    trigger_oversight = true;
+                    oversight_reason = format!("Sovereign Policy requires 'Prompt' for tool: {}", fc.name);
+                }
+                crate::security::permissions::PermissionMode::Allow => {}
             }
-            crate::security::permissions::PermissionMode::Prompt => {
-                trigger_oversight = true;
-                oversight_reason = format!("Sovereign Policy requires 'Prompt' for tool: {}", fc.name);
-            }
-            crate::security::permissions::PermissionMode::Allow => {}
         }
 
         if !trigger_oversight {
@@ -233,6 +282,8 @@ impl SecurityManager for DefaultSecurityManager {
         Ok(ValidationResult {
             oversight_required: trigger_oversight,
             oversight_reason,
+            dual_control_required,
+            aletheia_verdict: None,
         })
     }
 }

@@ -14,6 +14,7 @@
  */
 
 import { api_request } from './base_api_service';
+import { format_mission_title } from '../utils/mission_format';
 import type {
     CatalogResponse,
     CasRevisionSummary,
@@ -89,6 +90,74 @@ export const mission_history_service = {
     },
 
     /**
+     * Injects a live mid-flight steering directive into a running agent's next turn.
+     */
+    steer_agent: async (
+        agent_id: string,
+        message: string,
+        priority: 'normal' | 'urgent' = 'normal'
+    ): Promise<{ status: string; queued: number }> => {
+        return api_request<{ status: string; queued: number }>(
+            `/v1/agents/${encodeURIComponent(agent_id.trim())}/steer`,
+            {
+                method: 'POST',
+                body: JSON.stringify({ message, priority }),
+            }
+        );
+    },
+
+    /**
+     * Fetches CAS session tree leaves for a mission.
+     */
+    fetch_mission_leaves: async (
+        mission_id: string
+    ): Promise<Array<{ id: string; role: string; content: string; created_at?: string }>> => {
+        const res = await api_request<{
+            leaves?: Array<{ id: string; role: string; content: string; created_at?: string }>;
+        }>(`/v1/sovereign/missions/${encodeURIComponent(mission_id.trim())}/leaves`, {
+            method: 'GET',
+        });
+        return Array.isArray(res.leaves) ? res.leaves : [];
+    },
+
+    /**
+     * Reverts the active tip of a mission to a historical CAS node.
+     */
+    revert_mission_node: async (
+        mission_id: string,
+        node_id: string
+    ): Promise<{ status: string; active_node_id: string }> => {
+        return api_request<{ status: string; active_node_id: string }>(
+            `/v1/sovereign/missions/${encodeURIComponent(mission_id.trim())}/nodes/${encodeURIComponent(node_id.trim())}/revert`,
+            { method: 'POST', body: JSON.stringify({}) }
+        );
+    },
+
+    /**
+     * Forks and replays a mission from a specific historical CAS node with optional steering prompt.
+     */
+    replay_mission_node: async (
+        mission_id: string,
+        node_id: string,
+        steering_prompt?: string
+    ): Promise<{ status: string; agent_id: string; mission_id: string; replayed_from_node: string }> => {
+        return api_request<{
+            status: string;
+            agent_id: string;
+            mission_id: string;
+            replayed_from_node: string;
+        }>(
+            `/v1/sovereign/missions/${encodeURIComponent(mission_id.trim())}/nodes/${encodeURIComponent(node_id.trim())}/replay`,
+            {
+                method: 'POST',
+                body: JSON.stringify(
+                    steering_prompt?.trim() ? { steering_prompt: steering_prompt.trim() } : {}
+                ),
+            }
+        );
+    },
+
+    /**
      * Formats a complete MissionDossier into an ALCOA+ cryptographic Markdown forensic report
      * for Overlord Entity (0).
      */
@@ -96,7 +165,7 @@ export const mission_history_service = {
         const { mission, merkle_audit, logs, diffs, memory_palace, trust_graph, economics, debrief } = dossier;
         const chain_ok = merkle_audit?.chain_verified ?? logs.every((l) => l.hash === null || l.is_verified);
         const lines: string[] = [
-            `# Sovereign Flight Dossier — ${mission.title || 'Untitled Mission'}`,
+            `# Sovereign Flight Dossier — ${format_mission_title(mission.title)}`,
             ``,
             `- **Mission ID**: \`${mission.id}\``,
             `- **Executing Agent**: \`${mission.agent_id}\``,

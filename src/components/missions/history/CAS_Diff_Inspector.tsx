@@ -266,7 +266,7 @@ export const CAS_Diff_Inspector: React.FC<CasDiffInspectorProps> = ({ diffs }) =
 
             {/* Right Diff Viewer */}
             {active_diff && (
-                <div className="flex-1 flex flex-col overflow-hidden bg-slate-950/30">
+                <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-slate-950/30">
                     {/* Diff Header Bar */}
                     <div className="p-3 border-b border-zinc-800/80 bg-zinc-900/40 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-2 min-w-0">

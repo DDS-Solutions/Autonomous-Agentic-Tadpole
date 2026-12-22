@@ -504,6 +504,51 @@ pub async fn get_mission_dossier(
     )
     .await;
 
+    let mandate_scorecard = {
+        // M-2: Keep the latest chronological result per check kind so self-corrected missions pass
+        let mut latest_by_check: std::collections::HashMap<String, super::models::MandateCheckResult> =
+            std::collections::HashMap::new();
+        let mut check_order: Vec<String> = Vec::new();
+        for l in &logs {
+            if let Some(mc) = l.metadata.as_ref().and_then(|m| m.get("mandate_check")) {
+                if let (Some(check), Some(passed), Some(summary)) = (
+                    mc.get("check").and_then(|v| v.as_str()),
+                    mc.get("passed").and_then(|v| v.as_bool()),
+                    mc.get("summary").and_then(|v| v.as_str()),
+                ) {
+                    let key = check.to_string();
+                    if !latest_by_check.contains_key(&key) {
+                        check_order.push(key.clone());
+                    }
+                    latest_by_check.insert(
+                        key.clone(),
+                        super::models::MandateCheckResult {
+                            check: key,
+                            passed,
+                            summary: summary.to_string(),
+                        },
+                    );
+                }
+            }
+        }
+        if check_order.is_empty() {
+            None
+        } else {
+            let check_results: Vec<super::models::MandateCheckResult> = check_order
+                .iter()
+                .filter_map(|k| latest_by_check.remove(k))
+                .collect();
+            let required_checks = check_order;
+            let all_passed = check_results.iter().all(|c| c.passed);
+            Some(super::models::MandateScorecard {
+                required_checks,
+                check_results,
+                all_passed,
+                artifacts_verified: mission.status.eq_ignore_ascii_case("completed") && all_passed,
+            })
+        }
+    };
+
     let dossier = MissionDossier {
         economics,
         mission,
@@ -512,6 +557,7 @@ pub async fn get_mission_dossier(
         memory_palace,
         trust_graph,
         debrief,
+        mandate_scorecard,
         logs_total: total_logs.max(0) as u64,
         logs_truncated: chain_truncated,
         diffs_total,

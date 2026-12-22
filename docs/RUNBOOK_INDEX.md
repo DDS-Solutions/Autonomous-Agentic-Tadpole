@@ -41,7 +41,7 @@ This runbook directory guides engineers and automated agents in resolving common
 | Symptom | Script / Command | Description |
 |---------|------------------|-------------|
 | **Budget & mission quick diagnostic** | `python execution/quick_run.py` | Runs quick operational diagnostic checks against the local engine and configured quotas. |
-| **Route / schema / parity drift** | `python execution/parity_guard.py` | Verifies 145 routes, OpenAPI schemas, 81 env vars, version sync, and Dual-Pass Nexus invariants. |
+| **Route / schema / parity drift** | `python execution/parity_guard.py` | Verifies 156 routes, OpenAPI schemas, 81 env vars, version sync, and Dual-Pass Nexus invariants. |
 | **Merkle integrity error** | `python execution/sovereign_audit.py` | Audits Merkle chain signature hashes for tampering. |
 
 ## Execution Safety & Context Optimization

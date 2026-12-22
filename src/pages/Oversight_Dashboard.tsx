@@ -28,6 +28,8 @@ import { Action_Ledger } from '../components/oversight/Action_Ledger';
 import { Oversight_Stats_Bar } from '../components/oversight/Oversight_Stats_Bar';
 import { Pending_Approval_Queue } from '../components/oversight/Pending_Approval_Queue';
 import { Swarm_Proposals_Panel } from '../components/oversight/Swarm_Proposals_Panel';
+import { Worktree_Diff_Panel } from '../components/oversight/Worktree_Diff_Panel';
+import { Escalation_Brief_Panel } from '../components/oversight/Escalation_Brief_Panel';
 import { useOversightHotkeys } from '../components/oversight/use_oversight_hotkeys';
 import { i18n } from '../i18n';
 import { LD_Json } from '../components/ui/LD_Json';
@@ -71,13 +73,27 @@ export default function Oversight_Dashboard() {
 
     useEffect(() => {
         if (pending.length > 0 || has_attempted_fetch) {
-            localStorage.setItem('tadpole_oversight_pending', JSON.stringify(pending));
+            try {
+                const sanitized = pending.map((entry) => {
+                    if (!entry.decision_context?.diff_preview) return entry;
+                    const restCtx = { ...entry.decision_context };
+                    delete restCtx.diff_preview;
+                    return { ...entry, decision_context: restCtx };
+                });
+                localStorage.setItem('tadpole_oversight_pending', JSON.stringify(sanitized));
+            } catch {
+                // Ignore localStorage quota exceeded errors
+            }
         }
     }, [pending, has_attempted_fetch]);
 
     useEffect(() => {
         if (ledger.length > 0 || has_attempted_fetch) {
-            localStorage.setItem('tadpole_oversight_ledger', JSON.stringify(ledger));
+            try {
+                localStorage.setItem('tadpole_oversight_ledger', JSON.stringify(ledger.slice(0, 500)));
+            } catch {
+                // Ignore localStorage quota exceeded errors
+            }
         }
     }, [ledger, has_attempted_fetch]);
 
@@ -153,7 +169,10 @@ export default function Oversight_Dashboard() {
     }, [filtered_pending.length, ledger, selected_cluster_id, active_collaborators]);
 
     const low_risk_pending = useMemo(
-        () => filtered_pending.filter(p => classify_skill_risk(p.tool_call?.skill || p.skill, p.tool_call?.params ?? p.params) === 'low'),
+        () => filtered_pending.filter(p =>
+            !p.decision_context?.dual_control_required &&
+            classify_skill_risk(p.tool_call?.skill || p.skill, p.tool_call?.params ?? p.params) === 'low'
+        ),
         [filtered_pending]
     );
 
@@ -161,7 +180,12 @@ export default function Oversight_Dashboard() {
         return filtered_pending.filter(p => is_parent_delegation_directive(p.tool_call?.skill || p.skill)).length;
     }, [filtered_pending]);
 
-    const handle_decide = useCallback(async (id: string, decision: 'approved' | 'rejected', answer?: string): Promise<boolean> => {
+    const handle_decide = useCallback(async (
+        id: string,
+        decision: 'approved' | 'rejected',
+        answer?: string,
+        opts?: { scope?: 'once' | 'mission' }
+    ): Promise<boolean> => {
         const final_answer = answer !== undefined ? answer : guidance_map[id];
         if (is_simulated) {
             const entry = pending.find(p => p.id === id);
@@ -173,7 +197,9 @@ export default function Oversight_Dashboard() {
         }
 
         try {
-            if (final_answer) {
+            if (opts?.scope) {
+                await tadpole_os_service.decide_oversight(id, decision, final_answer || undefined, opts);
+            } else if (final_answer) {
                 await tadpole_os_service.decide_oversight(id, decision, final_answer);
             } else {
                 await tadpole_os_service.decide_oversight(id, decision);
@@ -381,6 +407,10 @@ export default function Oversight_Dashboard() {
                 on_decide={handle_decide}
                 on_request_batch_approve={request_batch_approve}
             />
+
+            <Escalation_Brief_Panel />
+
+            <Worktree_Diff_Panel />
 
             <Auto_Approved_Panel ledger={ledger} resolve_agent_name={resolve_agent_name} />
 

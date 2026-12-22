@@ -57,7 +57,8 @@ cargo test --manifest-path server-rs/Cargo.toml -- --nocapture
 | `crates/tadpole-intelligence` (`cargo test -p tadpole-intelligence`) | Tree-sitter Rust/TS parser, `CodeSymbolGraph`, blast-radius & incremental caching |
 | `crates/tadpole-guard` (`cargo test -p tadpole-guard`) | `syn`-based Rust router AST extraction & scheduler invariant checks |
 | `crates/tadpole-sec` (`cargo test -p tadpole-sec`) | `.gitleaks.toml` single-source-of-truth `RegexSet` secret scanner |
-| `server-rs` (`cargo test -p server-rs --lib`) | Routes (`agent`, `auth`, `benchmarks` readiness probe, `intelligence`, `deploy`, `skills`, `shutdown`, `token_rotation`), middleware (`auth` tiered scopes, rate limit, CORS), security (Merkle audit, budget metering, shell scanner, `validate_tokenized_command`), swarm decomposition |
+| `server-rs` (`cargo test -p server-rs --lib`) | Routes (`agent` including live steering, `auth`, `benchmarks` readiness probe, `intelligence`, `deploy`, `oversight` including dual-control restart durability, Policy-as-Code CRUD/simulation, and Admin-gated budget top-up escalations, `skills`, `shutdown`, `token_rotation`), `adapter::worktree` atomic merge/conflict/secret gates, middleware (`auth` tiered scopes, rate limit, CORS), security (Merkle audit, budget metering, shell scanner, `validate_tokenized_command`), swarm decomposition |
+| `tests/invariants/` (`npm run test:invariants`) | `INV-001` through `INV-009` (`inv_009_command_governance.test.ts`), `INV-SEC-001/002`, and `INV-NEXUS-001` static & runtime invariant gates |
 | `crates/wasm-codec` (`npm run test:wasm`) | Binary MessagePack / WASM telemetry framing |
 
 ### Writing a New Route Test
@@ -154,6 +155,7 @@ npm run test:invariants
 | `inv_006_csp_grammar.test.ts` | Tauri & Vite CSP grammar, `wasm-unsafe-eval`, HuggingFace `connect-src`, no RFC 1918 wildcards |
 | `inv_007_release_gate_coverage.test.ts` | P0/P1/P2 release gate enforcement in `execution/verify_all.py` |
 | `inv_008_ci_matrix.test.ts` | CI workflow path governance and `ci-gate` non-skipping enforcement |
+| `inv_009_command_governance.test.ts` | Command & Governance v2 invariants (LF migration, RBAC policy-simulate/merge, dual-control, `complete_mission` DoD gate, worktree/escalation FK cascades, Admin budget top-up) |
 | `inv_nexus_001_dual_pass.test.ts` | Dual-Pass Nexus Protocol invariant enforcement |
 | `inv_sec_001_settings_persist.test.ts` | `settings_store.ts` partialize invariant — blanks `tadpole_os_api_key` in persisted snapshots |
 | `inv_sec_002_session_storage.test.ts` | Prohibits `sessionStorage.setItem`/`getItem` across production `src/` |

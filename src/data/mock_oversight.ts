@@ -22,6 +22,18 @@ export interface ToolCall {
     timestamp: string;
 }
 
+export interface OversightDecisionContext {
+    diff_preview?: string;
+    target_paths?: string[];
+    blast_radius_count?: number;
+    top_callers?: string[];
+    impacted_tests?: string[];
+    mission_budget_usd?: number;
+    mission_cost_usd?: number;
+    dual_control_required?: boolean;
+    aletheia_verdict?: string;
+}
+
 export interface OversightEntry extends Partial<Omit<ToolCall, 'id'>> {
     id: string;
     tool_call?: ToolCall;
@@ -31,6 +43,7 @@ export interface OversightEntry extends Partial<Omit<ToolCall, 'id'>> {
     created_at: string;
     error_code?: string;
     help_link?: string;
+    decision_context?: OversightDecisionContext;
 }
 
 export interface LedgerEntry extends Partial<Omit<ToolCall, 'id'>> {

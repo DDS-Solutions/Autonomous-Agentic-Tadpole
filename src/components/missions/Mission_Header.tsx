@@ -36,13 +36,13 @@ export const Mission_Header: React.FC<MissionHeaderProps> = ({
     const dept_icon_cmp = get_department_icon(active_cluster.department);
 
     return (
-        <div className="p-6 border-b border-zinc-800 bg-zinc-900/50 backdrop-blur flex justify-between items-center relative overflow-hidden">
+        <div className="p-6 border-b border-zinc-800 bg-zinc-900/50 backdrop-blur flex flex-wrap justify-between items-center gap-4 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1 h-full" style={{ backgroundColor: theme.hex }} />
-            <div>
-                <h1 className="text-lg font-bold text-zinc-100 uppercase tracking-tight">{active_cluster.name}</h1>
-                <p className="text-xs text-zinc-500 mt-1">{i18n.t('missions.label_root_path')} <code className={`${theme.text}/80`}>{active_cluster.path}</code></p>
+            <div className="min-w-0 flex-1">
+                <h1 className="text-lg font-bold text-zinc-100 uppercase tracking-tight truncate">{active_cluster.name}</h1>
+                <p className="text-xs text-zinc-500 mt-1 truncate" title={active_cluster.path}>{i18n.t('missions.label_root_path')} <code className={`${theme.text}/80`}>{active_cluster.path}</code></p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap shrink-0">
                 <Tooltip content={i18n.t('missions.tooltip_run')} position="left">
                     <button
                         disabled={agents_loading || !has_agents}

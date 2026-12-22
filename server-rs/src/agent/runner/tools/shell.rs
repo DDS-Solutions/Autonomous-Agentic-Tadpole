@@ -121,8 +121,43 @@ impl AgentRunner {
         );
 
         // 2. Sapphire Gate Oversight — execute_shell is NEVER auto-approved via auto_approve_safe_skills
-        let approved = self
-            .submit_oversight(
+        // C-2: Preserve declarative Policy-as-Code dual_control_required flag and redacted preview
+        let policy_eval = self
+            .state
+            .security
+            .permission_policy
+            .evaluate(&crate::security::permissions::PolicyEvalContext {
+                tool_name: "execute_shell".to_string(),
+                path: None,
+                agent_id: Some(ctx.agent_id.clone()),
+                estimated_cost_usd: None,
+                privacy_mode: self
+                    .state
+                    .governance
+                    .privacy_mode
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            })
+            .await;
+        let (diff_preview, target_paths) =
+            crate::agent::runner::oversight::build_redacted_action_preview(
+                "execute_shell",
+                &fc.args,
+                &ctx.workspace_root,
+            );
+        let shell_decision_ctx = crate::agent::types::OversightDecisionContext {
+            diff_preview,
+            target_paths,
+            blast_radius_count: None,
+            top_callers: Vec::new(),
+            impacted_tests: Vec::new(),
+            mission_budget_usd: Some(ctx.budget_usd),
+            mission_cost_usd: Some(ctx.current_cost_usd),
+            dual_control_required: policy_eval.require_admin,
+            aletheia_verdict: None,
+        };
+
+        let resolution = self
+            .submit_oversight_with_context(
                 crate::agent::types::ToolCallAudit {
                     id: uuid::Uuid::new_v4().to_string(),
                     agent_id: ctx.agent_id.clone(),
@@ -134,13 +169,46 @@ impl AgentRunner {
                     timestamp: chrono::Utc::now().to_rfc3339(),
                 },
                 Some(ctx.mission_id.clone()),
+                Some(shell_decision_ctx),
             )
             .await?;
 
-        if !approved {
-            *output_text = format!("(Shell execution REJECTED by Oversight) {}", output_text);
+        if !resolution.approved {
+            let guidance_suffix = resolution
+                .guidance
+                .as_deref()
+                .map(|g| format!(" Operator steering guidance: {}", g))
+                .unwrap_or_default();
+            *output_text = format!(
+                "(Shell execution REJECTED by Oversight.{}) {}",
+                guidance_suffix, output_text
+            );
             return Ok(());
         }
+
+        let effective_command_owned: String;
+        let command_str = if let Some(edited) = resolution.edited_params {
+            let edited_cmd = edited
+                .get("command")
+                .or_else(|| edited.get("cmd"))
+                .and_then(|v| v.as_str())
+                .unwrap_or(command_str);
+            // C-2: Re-run full zero-trust quote-aware validator BEFORE shell_scanner on edited commands
+            if let Err(e) = crate::utils::security::validate_shell_command(edited_cmd) {
+                *output_text = format!("(SECURITY BLOCKED edited command: {})", e);
+                return Ok(());
+            }
+            if let crate::security::scanner::ScannerResult::Risky(reason) =
+                self.state.security.shell_scanner.scan(edited_cmd)
+            {
+                *output_text = format!("(SECURITY BLOCKED edited command: {})", reason);
+                return Ok(());
+            }
+            effective_command_owned = edited_cmd.to_string();
+            effective_command_owned.as_str()
+        } else {
+            command_str
+        };
 
         self.broadcast_agent(
             ctx,

@@ -106,6 +106,8 @@ pub struct ResourceHub {
     pub tool_cache: Arc<parking_lot::Mutex<crate::agent::runner::tools::cache::SharedToolCache>>,
     /// Sovereign inference concurrency governor (serializes local model execution under privacy mode).
     pub inference_semaphore: Arc<tokio::sync::Semaphore>,
+    /// Process-wide mutex serializing Git worktree merges into the main repository HEAD.
+    pub worktree_merge_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl ResourceHub {

@@ -23,6 +23,71 @@ export interface OversightSettings {
     default_budget_usd?: number;
 }
 
+export interface PolicyRuleRecord {
+    id: string;
+    priority: number;
+    tool_pattern: string;
+    path_glob?: string | null;
+    agent_id?: string | null;
+    action: 'allow' | 'prompt' | 'dual_control' | 'deny';
+    require_admin: boolean;
+    require_aletheia: boolean;
+    max_cost_usd?: number | null;
+    enabled: boolean;
+    description?: string | null;
+    updated_at?: string | null;
+}
+
+export interface PolicySimulateRequest {
+    tool_name: string;
+    path?: string;
+    agent_id?: string;
+    estimated_cost_usd?: number;
+}
+
+export interface PolicySimulateResult {
+    matched_rule_id: string | null;
+    effective_action: string;
+    mode: string;
+    require_admin: boolean;
+    require_aletheia: boolean;
+    reason: string;
+    dry_run: boolean;
+}
+
+export interface WorktreeProposalRecord {
+    id: string;
+    mission_id: string;
+    agent_id: string;
+    branch_name: string;
+    base_ref: string;
+    worktree_path: string;
+    status: 'open' | 'merged' | 'discarded' | 'conflict';
+    diff_hash: string;
+    files_changed: number;
+    additions: number;
+    deletions: number;
+    diff_preview?: string | null;
+    created_at: string;
+    resolved_at?: string | null;
+    resolved_by?: string | null;
+}
+
+export interface EscalationRecord {
+    id: string;
+    mission_id: string;
+    agent_id: string;
+    reason: 'verifier_disagreement' | 'file_lease_conflict' | 'doom_loop' | 'budget_envelope' | string;
+    summary: string;
+    recommended_action?: string | null;
+    status: 'open' | 'resolved' | 'expired';
+    resolution_action?: string | null;
+    resolution_notes?: string | null;
+    created_at: string;
+    resolved_at?: string | null;
+    resolved_by?: string | null;
+}
+
 export const oversight_api_service = {
     /**
      * get_pending_oversight
@@ -55,12 +120,22 @@ export const oversight_api_service = {
 
     /**
      * decide_oversight
-     * Records a decision (approve/reject) for a pending oversight action, optionally with user answer.
+     * Records a decision (approve/reject) for a pending oversight action, optionally with user answer,
+     * mission-scoped lease, or edited parameters. Preserves exact INV-001 wire shape when opts is omitted.
      */
-    decide_oversight: async (id: string, decision: 'approved' | 'rejected', answer?: string): Promise<void> => {
+    decide_oversight: async (
+        id: string,
+        decision: 'approved' | 'rejected',
+        answer?: string,
+        opts?: { scope?: 'once' | 'mission'; edited_params?: Record<string, unknown> }
+    ): Promise<void> => {
+        const body: Record<string, unknown> = { decision };
+        if (answer !== undefined) body.answer = answer;
+        if (opts?.scope !== undefined) body.scope = opts.scope;
+        if (opts?.edited_params !== undefined) body.edited_params = opts.edited_params;
         await api_request(`/v1/oversight/${id}/decide`, {
             method: 'POST',
-            body: JSON.stringify({ decision, answer })
+            body: JSON.stringify(body)
         });
     },
 
@@ -151,5 +226,78 @@ export const oversight_api_service = {
             method: 'PUT',
             body: JSON.stringify(settings)
         });
+    },
+
+    get_policy_rules: async (): Promise<PolicyRuleRecord[]> => {
+        const res = await api_request<{ rules?: PolicyRuleRecord[] }>('/v1/oversight/security/policy-rules', { method: 'GET' });
+        return Array.isArray(res.rules) ? res.rules : [];
+    },
+
+    upsert_policy_rule: async (rule: Omit<PolicyRuleRecord, 'updated_at'>): Promise<{ status: string; id: string }> => {
+        return api_request<{ status: string; id: string }>('/v1/oversight/security/policy-rules', {
+            method: 'PUT',
+            body: JSON.stringify(rule)
+        });
+    },
+
+    delete_policy_rule: async (id: string): Promise<{ status: string; id: string }> => {
+        return api_request<{ status: string; id: string }>(`/v1/oversight/security/policy-rules/${encodeURIComponent(id)}`, {
+            method: 'DELETE'
+        });
+    },
+
+    simulate_policy: async (payload: PolicySimulateRequest): Promise<PolicySimulateResult> => {
+        return api_request<PolicySimulateResult>('/v1/oversight/security/policies/simulate', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+    },
+
+    list_worktree_proposals: async (mission_id?: string): Promise<WorktreeProposalRecord[]> => {
+        const url = mission_id
+            ? `/v1/missions/${encodeURIComponent(mission_id)}/worktrees`
+            : '/v1/missions/all/worktrees';
+        const res = await api_request<{ proposals?: WorktreeProposalRecord[] }>(url, { method: 'GET' });
+        return Array.isArray(res.proposals) ? res.proposals : [];
+    },
+
+    merge_worktree_proposal: async (mission_id: string, proposal_id: string): Promise<{ status: string; merged_commit?: string }> => {
+        return api_request<{ status: string; merged_commit?: string }>(
+            `/v1/missions/${encodeURIComponent(mission_id)}/worktrees/${encodeURIComponent(proposal_id)}/merge`,
+            { method: 'POST', body: JSON.stringify({ confirm: true }) }
+        );
+    },
+
+    discard_worktree_proposal: async (mission_id: string, proposal_id: string): Promise<{ status: string }> => {
+        return api_request<{ status: string }>(
+            `/v1/missions/${encodeURIComponent(mission_id)}/worktrees/${encodeURIComponent(proposal_id)}/discard`,
+            { method: 'POST', body: JSON.stringify({}) }
+        );
+    },
+
+    list_escalations: async (status?: string): Promise<EscalationRecord[]> => {
+        const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+        const res = await api_request<{ escalations?: EscalationRecord[] }>(
+            `/v1/oversight/escalations${qs}`,
+            { method: 'GET' }
+        );
+        return Array.isArray(res.escalations) ? res.escalations : [];
+    },
+
+    resolve_escalation: async (
+        id: string,
+        payload: {
+            action: 'resume' | 'abort' | 'top_up_budget' | 'reassign';
+            notes?: string;
+            top_up_usd?: number;
+        }
+    ): Promise<{ status: string; id: string }> => {
+        return api_request<{ status: string; id: string }>(
+            `/v1/oversight/escalations/${encodeURIComponent(id)}/resolve`,
+            {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            }
+        );
     }
 };

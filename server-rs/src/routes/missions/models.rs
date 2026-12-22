@@ -178,6 +178,21 @@ pub struct DebriefPayload {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct MandateCheckResult {
+    pub check: String,
+    pub passed: bool,
+    pub summary: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct MandateScorecard {
+    pub required_checks: Vec<String>,
+    pub check_results: Vec<MandateCheckResult>,
+    pub all_passed: bool,
+    pub artifacts_verified: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct MissionDossier {
     pub mission: MissionSummaryItem,
     pub logs: Vec<MerkleStepRecord>,
@@ -186,6 +201,8 @@ pub struct MissionDossier {
     pub trust_graph: TrustGraphPayload,
     pub economics: EconomicsPayload,
     pub debrief: DebriefPayload,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mandate_scorecard: Option<MandateScorecard>,
     #[serde(default)]
     pub logs_total: u64,
     #[serde(default)]

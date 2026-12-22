@@ -368,7 +368,7 @@ async fn test_handle_execute_shell_sandboxed_default_deny() {
             if let Some(id) = pending_id {
                 saw_oversight_clone.store(true, std::sync::atomic::Ordering::SeqCst);
                 if let Some((_, tx)) = state_resolver.comms.oversight_resolvers.remove(&id) {
-                    let _ = tx.send(true);
+                    let _ = tx.send(crate::state::hubs::comm::OversightResolution::approved());
                 }
                 break;
             }

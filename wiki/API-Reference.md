@@ -70,6 +70,7 @@
 | `POST` | `/v1/agents/{id}/reset` | Reset agent state |
 | `POST` | `/v1/agents/{id}/pause` | Pause agent |
 | `POST` | `/v1/agents/{id}/resume` | Resume agent |
+| `POST` | `/v1/agents/{id}/steer` | Queue a live mid-flight steering directive for an active agent runner |
 | `POST` | `/v1/agents/{id}/mission` | Sync agent mission |
 | `GET` | `/v1/agents/{id}/memories` | Get agent memories (feature: vector-memory) |
 | `POST` | `/v1/agents/{id}/memories` | Save agent memory (feature: vector-memory) |
@@ -116,6 +117,12 @@
 | `GET` | `/v1/oversight/security/integrity` | Cryptographic signature and Merkle chain verification |
 | `GET` | `/v1/oversight/security/policies` | Active security and permission policies |
 | `PUT` | `/v1/oversight/security/policies` | Update security policy |
+| `GET` | `/v1/oversight/security/policy-rules` | List prioritized declarative Policy-as-Code rules |
+| `PUT` | `/v1/oversight/security/policy-rules` | Create or update a declarative Policy-as-Code rule (`Admin`) |
+| `DELETE` | `/v1/oversight/security/policy-rules/{id}` | Delete a declarative Policy-as-Code rule (`Admin`) |
+| `POST` | `/v1/oversight/security/policies/simulate` | Zero-side-effect dry-run policy simulator (`ReadOnly`+) |
+| `GET` | `/v1/oversight/escalations` | List structured inter-agent & budget escalation briefs |
+| `POST` | `/v1/oversight/escalations/{id}/resolve` | Resolve escalation (`resume`, `abort`, `reassign`, or `Admin`-gated `top_up_budget`) |
 
 ---
 
@@ -237,17 +244,21 @@
 | `POST` | `/v1/sovereign/missions/{id}/nodes` | Append session node |
 | `GET` | `/v1/sovereign/missions/{id}/nodes/{leaf_id}/history` | Get branch history leading to node |
 | `POST` | `/v1/sovereign/missions/{id}/nodes/{node_id}/revert` | Revert to previous session node |
+| `POST` | `/v1/sovereign/missions/{id}/nodes/{node_id}/replay` | Fork from historical CAS node and replay runner with reconstructed history |
 
 
 ---
 
-### /v1/missions — Mission Flight Recorder & Dossiers
+### `/v1/missions` — Mission Flight Recorder, Dossiers & Worktree Merge Gate
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | /v1/missions | Paginated mission history catalog with log and diff counts |
-| GET | /v1/missions/{id}/dossier | Complete Merkle flight log dossier, CAS diffs, economics, and debrief |
-| POST | /v1/missions/{id}/pin | Atomically toggle or set mission retention pin |
+| `GET` | `/v1/missions` | Paginated mission history catalog with log and diff counts |
+| `GET` | `/v1/missions/{id}/dossier` | Complete Merkle flight log dossier, CAS diffs, economics, debrief, and `mandate_scorecard` |
+| `POST` | `/v1/missions/{id}/pin` | Atomically toggle or set mission retention pin |
+| `GET` | `/v1/missions/{id}/worktrees` | List isolated Git worktree diff proposals for a mission (`all` for cross-mission view) |
+| `POST` | `/v1/missions/{id}/worktrees/{proposal_id}/merge` | Atomically merge an open worktree branch into repository HEAD (`Admin`) |
+| `POST` | `/v1/missions/{id}/worktrees/{proposal_id}/discard` | Discard an open worktree proposal and delete its branch/worktree (`Operator`) |
 ---
 
 ### `/v1/system` & Memory Search

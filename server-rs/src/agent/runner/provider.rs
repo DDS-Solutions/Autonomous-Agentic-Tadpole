@@ -703,7 +703,14 @@ impl AgentRunner {
         step_cost: f64,
         output_text: &str,
     ) -> Result<Option<String>, AppError> {
-        let budget = ctx.budget_usd;
+        let live_micros = ctx
+            .budget_limit_micro_usd
+            .load(std::sync::atomic::Ordering::SeqCst);
+        let budget = if live_micros > 0 {
+            (live_micros as f64) / 1_000_000.0
+        } else {
+            ctx.budget_usd
+        };
         *running_cost += step_cost;
         let current_cost = *running_cost;
 
