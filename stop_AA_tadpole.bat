@@ -26,6 +26,7 @@ set "RAW_PORT=%RAW_PORT:'=%"
 set "PORT=8000"
 for /f "tokens=1 delims=# " %%V in ("%RAW_PORT%") do set "PORT=%%V"
 if not defined PORT set "PORT=8000"
+echo %PORT%| findstr /R "^[0-9][0-9]*$" >nul || set "PORT=8000"
 if not defined NEURAL_TOKEN goto :AFTER_OP_TOKEN_CLEAN
 if "%NEURAL_TOKEN:~0,1%"=="'" if "%NEURAL_TOKEN:~-1%"=="'" set "NEURAL_TOKEN=%NEURAL_TOKEN:~1,-1%"
 :AFTER_OP_TOKEN_CLEAN

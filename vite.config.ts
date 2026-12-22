@@ -125,8 +125,7 @@ export default defineConfig({
             ) {
               return 'vendor-markdown';
             }
-            if (id.includes('@google/genai') || id.includes('groq-sdk')) return 'vendor-ai';
-            if (id.includes('@msgpack/msgpack') || id.includes('/lodash/')) return 'vendor-utils';
+            if (id.includes('@msgpack/msgpack')) return 'vendor-utils';
             if (id.includes('lucide-react')) return 'vendor-ui';
             if (id.includes('zustand')) return 'vendor-state';
           }

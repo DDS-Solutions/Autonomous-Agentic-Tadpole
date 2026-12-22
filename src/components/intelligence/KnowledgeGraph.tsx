@@ -300,7 +300,7 @@ export const KnowledgeGraph: React.FC = () => {
             ) : null}
 
             {!loading && error && (
-                <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/85 z-40 p-6">
+                <div role="alert" className="absolute inset-0 flex items-center justify-center bg-zinc-950/85 z-20 p-6">
                     <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-xl p-5 flex flex-col items-center gap-3 text-center">
                         <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
                             {view_mode === 'symbols' ? 'Symbol Graph Unavailable' : 'Knowledge Graph Unavailable'}

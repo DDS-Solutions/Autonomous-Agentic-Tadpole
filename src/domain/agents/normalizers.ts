@@ -24,6 +24,7 @@ import type {
 import { resolve_friendly_model_name } from '../../utils/model_utils';
 import { get_settings } from '../../stores/settings_store';
 import { use_trace_store } from '../../stores/trace_store';
+import { Crypto_Service } from '../../services/crypto_service';
 
 const normalize_model_config = (raw: unknown, default_model_id?: string): ModelConfigDto | undefined => {
     if (!raw || typeof raw !== 'object') return undefined;
@@ -37,7 +38,6 @@ const normalize_model_config = (raw: unknown, default_model_id?: string): ModelC
         modelId,
     } as ModelConfigDto;
 };
-import { v4 as uuidv4 } from 'uuid';
 
 
 /**
@@ -86,8 +86,8 @@ interface RobustAgentDto extends Partial<AgentDto> {
  */
 export const normalize_agent_dto = (dto: AgentDto, workspace_path?: string, existing_agent?: Agent): Agent => {
     use_trace_store.getState().add_span({
-        id: uuidv4().substring(0, 16),
-        trace_id: use_trace_store.getState().active_trace_id || uuidv4().replace(/-/g, ''),
+        id: Crypto_Service.generate_id().substring(0, 16),
+        trace_id: use_trace_store.getState().active_trace_id || Crypto_Service.generate_id().replace(/-/g, ''),
         name: '[Normalizer] normalize_agent_dto',
         agent_id: dto.id || 'system',
         mission_id: 'system_sync',
@@ -233,8 +233,8 @@ export const normalize_agent_dto = (dto: AgentDto, workspace_path?: string, exis
  */
 export const normalize_agent_memory_entry = (raw: Raw_Agent_Memory_Entry): Agent_Memory_Entry => {
     use_trace_store.getState().add_span({
-        id: uuidv4().substring(0, 16),
-        trace_id: use_trace_store.getState().active_trace_id || uuidv4().replace(/-/g, ''),
+        id: Crypto_Service.generate_id().substring(0, 16),
+        trace_id: use_trace_store.getState().active_trace_id || Crypto_Service.generate_id().replace(/-/g, ''),
         name: '[Normalizer] normalize_memory_entry',
         agent_id: 'system',
         mission_id: raw.mission_id || 'system_sync',

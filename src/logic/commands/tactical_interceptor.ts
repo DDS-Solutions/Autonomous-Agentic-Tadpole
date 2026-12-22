@@ -12,8 +12,8 @@
  * - **Telemetry Link**: Search `[tactical_interceptor]` or `[TieredRouting]` in console logs.
  */
 
-import { v4 as uuidv4 } from 'uuid';
 import { event_bus } from '../../services/event_bus';
+import { Crypto_Service } from '../../services/crypto_service';
 import { use_browser_specialist_store } from '../../stores/browser_specialist_store';
 import { use_trace_store } from '../../stores/trace_store';
 import type { Agent } from '../../types';
@@ -35,8 +35,8 @@ export async function handle_tactical_interception(
     const specialist_store = use_browser_specialist_store.getState();
     const trace_store = use_trace_store.getState();
 
-    const span_id = uuidv4().substring(0, 16);
-    const trace_id = trace_store.active_trace_id || uuidv4().replace(/-/g, '');
+    const span_id = Crypto_Service.generate_id().substring(0, 16);
+    const trace_id = trace_store.active_trace_id || Crypto_Service.generate_id().replace(/-/g, '');
     const start_time = performance.now();
 
     trace_store.add_span({

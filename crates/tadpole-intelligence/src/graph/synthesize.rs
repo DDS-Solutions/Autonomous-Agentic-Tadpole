@@ -82,8 +82,9 @@ impl GraphSynthesizer for GraphSynthesisEngine {
 
         let mut sorted_entries: Vec<_> = graph.repository.parse_cache.iter().collect();
         sorted_entries.sort_by(|a, b| a.0.cmp(b.0));
+        let mut truncated = false;
 
-        for (rel_path, (symbols, _)) in &sorted_entries {
+        'nodes: for (rel_path, (symbols, _)) in &sorted_entries {
             let obf_path = obfuscate_path(rel_path, salt)?;
             graph.obfuscated_to_real_path
                 .insert(obf_path.clone(), rel_path.to_string());
@@ -105,11 +106,12 @@ impl GraphSynthesizer for GraphSynthesisEngine {
                 };
                 if graph.graph.node_count() >= MAX_NODES {
                     tracing::warn!(
-                        "⚠️ [graph] Maximum node count limit reached: {} nodes, max allowed is {}. Terminating node synthesis early.",
+                        "⚠️ [graph] Maximum node count limit reached: {} nodes, max allowed is {}. Continuing with edge synthesis for bounded nodes.",
                         graph.graph.node_count(),
                         MAX_NODES
                     );
-                    return Ok(false);
+                    truncated = true;
+                    break 'nodes;
                 }
                 let idx = graph.graph.add_node(node);
                 graph.index.insert(key, idx);
@@ -227,12 +229,13 @@ impl GraphSynthesizer for GraphSynthesisEngine {
         }
 
         tracing::info!(
-            "✅ [graph] Knowledge graph build complete (Nodes: {}, Edges: {}).",
+            "✅ [graph] Knowledge graph build complete (Nodes: {}, Edges: {}, Truncated: {}).",
             graph.graph.node_count(),
-            graph.graph.edge_count()
+            graph.graph.edge_count(),
+            truncated
         );
 
-        Ok(true)
+        Ok(!truncated)
     }
 }
 

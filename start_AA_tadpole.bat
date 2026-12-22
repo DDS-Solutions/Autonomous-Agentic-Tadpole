@@ -40,6 +40,7 @@ set "RAW_PORT=!RAW_PORT:'=!"
 set "PORT=8000"
 for /f "tokens=1 delims=# " %%V in ("!RAW_PORT!") do set "PORT=%%V"
 if not defined PORT set "PORT=8000"
+echo !PORT!| findstr /R "^[0-9][0-9]*$" >nul || set "PORT=8000"
 
 REM -------------------------------------------------------------
 REM Pre-flight: locale-agnostic TCP port availability checks
