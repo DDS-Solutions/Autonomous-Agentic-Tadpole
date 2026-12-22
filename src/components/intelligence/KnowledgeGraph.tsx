@@ -57,6 +57,7 @@ export const KnowledgeGraph: React.FC = () => {
     const selection_request = useRef<AbortController | null>(null);
     const [data, set_data] = useState<CodeGraphData | null>(null);
     const [loading, set_loading] = useState(true);
+    const [error, set_error] = useState<string | null>(null);
     const [selected_node, set_selected_node] = useState<ExtendedGraphNode | null>(null);
     const [affected_nodes, set_affected_nodes] = useState<Set<string>>(new Set());
     const [hover_node, set_hover_node] = useState<ExtendedGraphNode | null>(null);
@@ -78,6 +79,7 @@ export const KnowledgeGraph: React.FC = () => {
         graph_request.current = controller;
         const signal = controller.signal;
         set_loading(true);
+        set_error(null);
         set_data(null);
         try {
             if (view_mode === 'symbols') {
@@ -200,7 +202,11 @@ export const KnowledgeGraph: React.FC = () => {
                 });
             }
         } catch (err) {
-            if (!signal.aborted) console.error(`[KnowledgeGraph] Failed to fetch graph (${view_mode}):`, err);
+            if (!signal.aborted) {
+                const msg = err instanceof Error ? err.message : 'Failed to load neural graph';
+                set_error(msg);
+                console.error(`[KnowledgeGraph] Failed to fetch graph (${view_mode}):`, err);
+            }
         } finally {
             if (!signal.aborted) set_loading(false);
         }
@@ -293,7 +299,25 @@ export const KnowledgeGraph: React.FC = () => {
                 </div>
             ) : null}
 
-            {!loading && (
+            {!loading && error && (
+                <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/85 z-40 p-6">
+                    <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-xl p-5 flex flex-col items-center gap-3 text-center">
+                        <p className="text-xs font-bold uppercase tracking-widest text-rose-400">
+                            {view_mode === 'symbols' ? 'Symbol Graph Unavailable' : 'Knowledge Graph Unavailable'}
+                        </p>
+                        <p className="text-xs text-zinc-400 break-words">{error}</p>
+                        <button
+                            type="button"
+                            onClick={fetch_graph}
+                            className="mt-1 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 border border-zinc-700 transition-colors cursor-pointer"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {!loading && !error && (
                 <GraphView
                     graph_data={graph_data}
                     selected_node={selected_node}

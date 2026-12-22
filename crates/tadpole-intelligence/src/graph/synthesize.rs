@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::graph::{
-    constants::{MAX_EDGES, MAX_NODES},
+    constants::{MAX_AMBIGUOUS_TARGETS, MAX_EDGES, MAX_NODES},
     engine::CodeSymbolGraph,
     error::GraphError,
     key::index_key,
@@ -171,25 +171,53 @@ impl GraphSynthesizer for GraphSynthesisEngine {
                     let src_key = index_key(rel_path, &src_sym.name);
                     if let Some(&src_idx) = graph.index.get(&src_key) {
                         if let Some(target_indices) = name_to_indices.get(&r.name) {
-                            for &target_idx in target_indices {
-                                if src_idx != target_idx
-                                    && added_edges.insert((src_idx, target_idx))
-                                {
-                                    if graph.graph.edge_count() >= MAX_EDGES {
-                                        tracing::warn!(
-                                            "⚠️ [graph] Maximum edge count limit reached: {} edges, max allowed is {}. Terminating edge synthesis early.",
-                                            graph.graph.edge_count(),
-                                            MAX_EDGES
+                            if target_indices.len() > MAX_AMBIGUOUS_TARGETS {
+                                // Ubiquitous symbol name (e.g. `new`, `default`, `run`, `tests`):
+                                // restrict to same-file definition to prevent O(k^2) false-positive
+                                // edge explosions across unrelated modules.
+                                let same_file_key = index_key(rel_path, &r.name);
+                                if let Some(&target_idx) = graph.index.get(&same_file_key) {
+                                    if src_idx != target_idx
+                                        && added_edges.insert((src_idx, target_idx))
+                                    {
+                                        if graph.graph.edge_count() >= MAX_EDGES {
+                                            tracing::warn!(
+                                                "⚠️ [graph] Maximum edge count limit reached: {} edges, max allowed is {}. Terminating edge synthesis early.",
+                                                graph.graph.edge_count(),
+                                                MAX_EDGES
+                                            );
+                                            return Ok(false);
+                                        }
+                                        graph.graph.add_edge(
+                                            src_idx,
+                                            target_idx,
+                                            SymbolEdge {
+                                                kind: "ref".to_string(),
+                                            },
                                         );
-                                        return Ok(false);
                                     }
-                                    graph.graph.add_edge(
-                                        src_idx,
-                                        target_idx,
-                                        SymbolEdge {
-                                            kind: "ref".to_string(),
-                                        },
-                                    );
+                                }
+                            } else {
+                                for &target_idx in target_indices {
+                                    if src_idx != target_idx
+                                        && added_edges.insert((src_idx, target_idx))
+                                    {
+                                        if graph.graph.edge_count() >= MAX_EDGES {
+                                            tracing::warn!(
+                                                "⚠️ [graph] Maximum edge count limit reached: {} edges, max allowed is {}. Terminating edge synthesis early.",
+                                                graph.graph.edge_count(),
+                                                MAX_EDGES
+                                            );
+                                            return Ok(false);
+                                        }
+                                        graph.graph.add_edge(
+                                            src_idx,
+                                            target_idx,
+                                            SymbolEdge {
+                                                kind: "ref".to_string(),
+                                            },
+                                        );
+                                    }
                                 }
                             }
                         }

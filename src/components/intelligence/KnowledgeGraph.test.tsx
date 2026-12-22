@@ -224,6 +224,29 @@ describe('KnowledgeGraph Component', () => {
             expect(screen.getByText('Base')).toBeInTheDocument();
         });
     });
+
+    it('renders an actionable error banner with Retry when Symbols Mode fetch fails', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(intelligence_api_service.get_graph)
+            .mockRejectedValueOnce(new Error('HTTP 500: Symbol graph unavailable'))
+            .mockResolvedValueOnce(mockCodeGraph);
+
+        render(<KnowledgeGraph />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Symbol Graph Unavailable')).toBeInTheDocument();
+            expect(screen.getByText('HTTP 500: Symbol graph unavailable')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+        await waitFor(() => {
+            expect(screen.queryByText('Symbol Graph Unavailable')).not.toBeInTheDocument();
+            expect(screen.getByText('2 Symbols')).toBeInTheDocument();
+        });
+
+        consoleSpy.mockRestore();
+    });
 });
 
 // Metadata: [KnowledgeGraph_test]

@@ -262,7 +262,7 @@ impl IntelligenceService {
             })??;
 
             let mut status = if success { "success" } else { "warning" };
-            if success && !dry_run {
+            if (success || temp_graph.graph.node_count() > 0) && !dry_run {
                 graph_swap.store(Arc::new(temp_graph));
                 resources.set_subsystem_status("SymbolGraph", crate::types::SubsystemStatus::Ready);
                 let db_root = resources.base_dir.clone();

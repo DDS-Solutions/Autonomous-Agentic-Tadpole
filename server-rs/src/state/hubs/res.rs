@@ -179,7 +179,18 @@ impl ResourceHub {
                 .await;
                 let (built_g, status) = match result {
                     Ok((g, Ok(true))) => (g, SubsystemStatus::Ready),
-                    Ok((g, Ok(false))) => (g, SubsystemStatus::Failed("Graph build exceeded its resource bounds".to_string())),
+                    Ok((g, Ok(false))) => {
+                        if g.graph.node_count() > 0 {
+                            tracing::warn!(
+                                "[res] Symbol graph hit resource cap ({} nodes, {} edges); serving bounded snapshot.",
+                                g.graph.node_count(),
+                                g.graph.edge_count()
+                            );
+                            (g, SubsystemStatus::Ready)
+                        } else {
+                            (g, SubsystemStatus::Failed("Graph build exceeded its resource bounds".to_string()))
+                        }
+                    }
                     Ok((g, Err(e))) => {
                         tracing::error!("[res] Symbol graph initialization failed: {}", e);
                         (g, SubsystemStatus::Failed(e.to_string()))

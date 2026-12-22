@@ -621,4 +621,50 @@ fn test_blast_radius_traversal_ceiling_bounds() {
     assert!(was_truncated);
 }
 
+#[test]
+fn test_ubiquitous_symbol_names_avoid_quadratic_edge_explosion() {
+    let dir = tempdir().unwrap();
+    let count = crate::graph::constants::MAX_AMBIGUOUS_TARGETS + 15;
+
+    // Create > MAX_AMBIGUOUS_TARGETS files each defining `fn new()` and `fn caller_i()` calling `new()`
+    // plus one unique cross-file target `fn unique_core_helper()` called by file 0.
+    std::fs::write(
+        dir.path().join("core.rs"),
+        "pub fn unique_core_helper() {}\n",
+    )
+    .unwrap();
+
+    for i in 0..count {
+        let extra_call = if i == 0 { "unique_core_helper();" } else { "" };
+        std::fs::write(
+            dir.path().join(format!("mod_{i}.rs")),
+            format!(
+                "pub fn new() {{}}\npub fn caller_{i}() {{ new(); {extra_call} }}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    let mut graph = CodeSymbolGraph::new(dir.path().to_path_buf());
+    let ok = graph.build("test_salt").expect("graph build should succeed");
+    assert!(ok, "ubiquitous symbol names must not trigger MAX_EDGES failure");
+
+    // Without disambiguation, count * count = 1,600+ bogus cross-file `new` edges would be created.
+    // With same-file fallback for ubiquitous symbols, each `caller_i` only links to its own file's `new`
+    // plus the 1 unique cross-file edge to `unique_core_helper`.
+    assert!(
+        graph.graph.edge_count() <= count + 5,
+        "expected linear edges (<= {}), got {}",
+        count + 5,
+        graph.graph.edge_count()
+    );
+
+    // Unique cross-file blast radius must still resolve cleanly.
+    let affected = graph.calculate_blast_radius("unique_core_helper", "core.rs");
+    assert!(
+        affected.iter().any(|n| n.name == "caller_0"),
+        "unique cross-file caller must still be tracked in blast radius"
+    );
+}
+
 // Metadata: [tests]
