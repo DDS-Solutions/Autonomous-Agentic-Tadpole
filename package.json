@@ -69,7 +69,7 @@
     "dagre": "^0.8.5",
     "dexie": "^4.4.5",
     "framer-motion": "^15.0.3",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-force-graph-2d": "^1.29.4",
