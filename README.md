@@ -41,38 +41,54 @@ The result is a desktop-ready agent operations platform that can run missions, m
 ## Real-World Use Cases
 
 <details>
-<summary><strong>Explore 6 High-Value Single-Workspace Use Cases</strong> (Click to expand)</summary>
+<summary><strong>Explore 10 High-Value Real-World Use Cases</strong> (Click to expand)</summary>
 
 <br />
 
-Autonomous Agentic Tadpole excels anywhere **privacy, auditability, durable memory, and human-governed autonomy** matter more than casual chat. Even within a single dedicated workspace, the platform natively supports six high-impact operational roles:
+Autonomous Agentic Tadpole excels anywhere **privacy, auditability, durable memory, and human-governed autonomy** matter more than casual chat. Across single-workspace setups and LAN multi-node clusters, the platform natively supports ten high-impact operational roles:
 
 | # | Use Case | Core Subsystems Used | Best-Fit Operator |
 | :--- | :--- | :--- | :--- |
 | **1** | **Air-Gapped Codebase Guardian & PR Auditor** | `crates/tadpole-intelligence` (Symbol Graph, Blast Radius, Impacted Tests), Privacy Shield, `execution/security_scan.py`, `execution/parity_guard.py` | Regulated teams (FinTech, HealthTech, Gov/Defense) or IP-sensitive engineering orgs |
-| **2** | **Autonomous "Night-Shift" Repo Maintenance** | `Scheduled_Jobs`, `continuity` workflows, `Oversight_Dashboard`, `Standups`, `execution/backup_sqlite.py` | Solo founders and lean engineering teams running a flagship monorepo |
-| **3** | **Private SMB "Digital Twin" Back-Office** | `smb-digital-twin` execution plane, `Org_Chart` departments, `Missions`, OKF Knowledge Store, `budget_usd` caps | Agencies, legal/accounting/consulting firms, and SMB operators with confidential SOPs |
-| **4** | **Self-Healing Incident Forensics & Post-Mortem Station** | `Neural_Waterfall`, `execution/mission_diagnose.py`, `execution/verify_telemetry.py`, CAS session revert, QA-99 `execution/debrief_mission.py` | Platform and SRE engineers preventing repeat outages via durable fault registries |
-| **5** | **Local-vs-Cloud LLM Benchmark & Cost-Routing Lab** | `Model_Manager`, `Benchmark_Analytics`, `evals/run.py`, Ollama + Hybrid cloud cascade router, token/cost metering | AI engineers optimizing when free local models (`gemma4`) beat paid frontier models |
-| **6** | **Sovereign Solo-Founder / Researcher Command OS** | OKF Knowledge Graph (`Knowledge Mode`), BM25/Hybrid RAG, `Skills`/`Workflows`/`Hooks`, MCP host (`execution/tadpole_mcp_server.py`) | Power users who want a persistent, hackable, local-first AI operating system |
+| **2** | **Autonomous "Night-Shift" Repo Maintenance** | `Scheduled_Jobs` (`/v1/continuity/jobs`), `continuity` workflows, `Missions` dossiers, `Oversight_Dashboard`, `execution/backup_sqlite.py` | Solo founders and lean engineering teams running a flagship monorepo |
+| **3** | **Private SMB "Digital Twin" Back-Office** | `smb-digital-twin` execution plane (FR-11), `Org_Chart` departments, `Missions`, OKF v0.3 Institutional Knowledge Store, `budget_usd` caps | Agencies, legal/accounting/consulting firms, and SMB operators with confidential SOPs |
+| **4** | **Self-Healing Incident Forensics & Post-Mortem Station** | `Neural_Waterfall`, `execution/mission_diagnose.py`, `execution/verify_telemetry.py`, CAS session revert/replay, QA-99 `execution/debrief_mission.py` | Platform and SRE engineers preventing repeat outages via durable fault registries |
+| **5** | **Local-vs-Cloud LLM Benchmark & Cost-Routing Lab** | `Model_Manager`, `Benchmark_Analytics` (`/v1/benchmarks/**`), `tests/mission_bench/run.py`, Ollama (`gemma4:e4b`) + `CascadeRouter`, token/USD metering | AI engineers optimizing when free local models beat paid frontier models |
+| **6** | **Sovereign Solo-Founder / Researcher Command OS** | `OKF Knowledge Graph` (`Knowledge Mode`), zero-cloud Hybrid RAG (`GET /v1/memory/search/hybrid`), `Skills`/`Workflows`/`Hooks`, `Template_Store`, MCP host (`execution/tadpole_mcp_server.py`) | Power users who want a persistent, hackable, local-first AI operating system |
+| **7** | **Sandboxed Local-Model Multi-Agent Refactoring Factory** | Local Ollama (`gemma4:e4b`), Git Worktree Sandboxing (`isolated_worktree: true`, `Worktree_Diff_Panel`), surgical `patch_file`, Mandate DoD gates, `ContextSlicer` | Engineering teams running multi-file code refactors locally without dirtying main or paying cloud API bills |
+| **8** | **Human-Governed Policy-as-Code & Compliance Workbench** | `Governance_View`, `Security_Dashboard`, `Oversight_Decision_Card`, Policy Dry-Run Simulator (`/v1/oversight/security/policies/simulate`), Dual-Control RBAC, `execution/verify_audit_chain.py` | Security architects, compliance officers, and DevSecOps leads governing high-risk automation |
+| **9** | **In-Browser WebGPU/ONNX Inference & Live Voice Ops Desk** | `src/services/browser_inference.ts` (`SmolLM-360M-Instruct` / `Qwen2.5-0.5B-Instruct` + DLP shield), `Standups` (`Standup_Meeting_Area`, `Live_Voice_Hub`, `/v1/engine/live-voice`, `/v1/engine/speak`, `/v1/engine/transcribe`) | Privacy-sensitive operators and hands-free mission commanders running local briefings and live UI audits |
+| **10** | **Multi-Node LAN "Swarm Bunker" & Turnkey Department Packs** | mDNS Discovery (`/v1/infra/nodes/discover`, `BUNKER_NODES`), `starter_kits/` (`customer_success`, `explorer_scout`, `finance_compliance`, `marketing_growth`), `SharedBlackboard` + `petgraph` DAG, durable step memoization | Homelab AI builders and turnkey SMB/agency teams scaling specialized agent crews across local machines |
 
 ### 1. Air-Gapped Codebase Guardian & PR Auditor
-Run Tree-sitter AST indexing, `/v1/intelligence/blast-radius`, token-budgeted `/v1/intelligence/resolve`, and `/v1/intelligence/impacted-tests` locally with `PRIVACY_MODE=true` and Ollama. Proprietary source code never leaves `127.0.0.1`, while every verification run enforces path containment, RBAC, and cryptographic audit trails.
+Run Tree-sitter AST indexing, `/v1/intelligence/blast-radius`, token-budgeted `/v1/intelligence/resolve`, and `/v1/intelligence/impacted-tests` locally with `PRIVACY_MODE=true` and Ollama. Proprietary source code never leaves `127.0.0.1`, while every verification run enforces path containment, RBAC, and cryptographic Merkle audit trails (`execution/verify_audit_chain.py`).
 
 ### 2. Autonomous "Night-Shift" Repo Maintenance
-Schedule recurring `continuity` jobs to run overnight hygiene — dependency vulnerability checks, doc/OpenAPI parity audits, lint/test sweeps, and verified SQLite backups. Safe observations roll up into morning `Standups`, while any mutating change pauses at the `Oversight_Dashboard` approval gate for quick human review.
+Schedule recurring `continuity` jobs (`Scheduled_Jobs`, `/v1/continuity/jobs`) to run overnight hygiene — dependency/security checks, doc/OpenAPI parity audits, lint/test sweeps, and verified SQLite backups (`execution/backup_sqlite.py`). Completed job runs persist in Job Run History (`/v1/continuity/jobs/{id}/runs`) and Mission Dossiers (`Missions`), while any mutating change pauses at the `Oversight_Dashboard` approval gate for morning human review.
 
 ### 3. Private SMB "Digital Twin" Back-Office
-Deploy departmental specialist agents (`Org_Chart`) on the `smb-digital-twin` execution plane using deterministic 3-layer `directives/` + `execution/` SOPs, persistent OKF institutional memory, and hard `budget_usd` caps. Confidential client dossiers, financial checklists, and compliance workflows stay strictly on-premise.
+Deploy departmental specialist agents (`Org_Chart`) on the `smb-digital-twin` execution plane (where the FR-11 Permission Firewall blocks host shells and engine codebase edits) using deterministic 3-layer `directives/` + `execution/` SOPs, persistent OKF v0.3 Institutional Knowledge Store (`/v1/knowledge/**`), and hard `budget_usd` caps. Confidential client dossiers, financial checklists, and compliance workflows stay strictly on-premise.
 
 ### 4. Self-Healing Incident Forensics & Post-Mortem Station
-Correlate W3C `traceparent` spans in `Neural_Waterfall` with SQLite mission logs via `execution/mission_diagnose.py` and `execution/verify_telemetry.py`, roll back bad states using CAS session history (`/v1/sovereign/missions/{id}/nodes/{node_id}/revert`), and run QA-99 `execution/debrief_mission.py` so root causes compound into `directives/LONG_TERM_MEMORY.md` and `directives/FAULT_REGISTRY.md`.
+Correlate W3C `traceparent` spans in `Neural_Waterfall` with SQLite mission logs via `execution/mission_diagnose.py` and `execution/verify_telemetry.py`, roll back or branch-replay bad states using CAS session history (`/v1/sovereign/missions/{id}/nodes/{node_id}/revert` & `/replay`), and run QA-99 `execution/debrief_mission.py` so root causes compound into hot-reloaded `directives/LONG_TERM_MEMORY.md` and `directives/FAULT_REGISTRY.md`.
 
 ### 5. Local-vs-Cloud LLM Benchmark & Cost-Routing Lab
-Compare local Ollama models (`gemma4`) head-to-head against frontier cloud models (Anthropic, OpenAI, Gemini, Groq, DeepSeek) on identical missions and `evals/tasks.json` benchmarks with live token-burn, latency, and USD metering — proving objectively when local execution suffices vs. when to cascade to cloud reasoning.
+Compare local Ollama models (`gemma4:e4b`) head-to-head against frontier cloud models (Anthropic, OpenAI, Gemini, Groq, DeepSeek) via `Benchmark_Analytics` (`/v1/benchmarks/**`), the blind-judge `tests/mission_bench/run.py` scenario rig (`tests/mission_bench/scenarios/`), and the 20-task architectural invariant suite (`evals/run.py`) with live token-burn, latency, and USD metering — proving objectively when local execution suffices vs. when `CascadeRouter` should escalate to cloud reasoning.
 
 ### 6. Sovereign Solo-Founder / Researcher Command OS
-Combine the interactive OKF Knowledge Graph (`Knowledge Mode`), sub-millisecond BM25/Hybrid RAG, reusable custom `Skills`/`Workflows`/`Hooks`, `Template_Store` playbooks, and the local MCP server into a durable, restart-safe personal command center you fully own.
+Combine the interactive `OKF Knowledge Graph` (`Knowledge Mode`), zero-cloud Hybrid RAG (`GET /v1/memory/search/hybrid` over BM25 + TrustGraph + SQLite IKS/Swarm memory), reusable custom `Skills`/`Workflows`/`Hooks` (`HooksManager`), `Template_Store` playbooks, and the local MCP server (`execution/tadpole_mcp_server.py`) into a durable, restart-safe personal command center you fully own.
+
+### 7. Sandboxed Local-Model Multi-Agent Refactoring Factory
+Run multi-file code refactors on a local workstation using `gemma4:e4b` inside isolated Git worktrees (`isolated_worktree: true`), where sub-agents inherit the parent worktree root cleanly, inspect large files with paginated `read_file` and recursive regex `grep_search`, and apply CRLF-safe surgical edits via `patch_file` with `ContextSlicer` auto-compaction. High-blast-radius changes surface exact `-`/`+` diffs in `Worktree_Diff_Panel`, `complete_mission` enforces allowlisted Mandate DoD checks (`CargoCheck`, `NpmLint`, `NpmTest`, `ParityGuard`, `SecurityScan`), and only an `Admin`-scoped approval merges the branch (`POST /v1/missions/{id}/worktrees/{proposal_id}/merge`).
+
+### 8. Human-Governed Policy-as-Code & Compliance Workbench
+Author prioritized declarative `policy_rules` in `Governance_View` / `Security_Dashboard` and dry-run them with zero side effects via `POST /v1/oversight/security/policies/simulate` before enforcement. Combine tiered `ReadOnly`/`Operator`/`Admin` RBAC, dual-control Admin sign-off, mission-scoped path capability leases, mid-flight agent steering (`POST /v1/agents/{id}/steer`), pausable budget-cap top-ups (`Escalation_Brief_Panel`), and SHA-256 Merkle audit verification (`execution/verify_audit_chain.py`).
+
+### 9. In-Browser WebGPU/ONNX Inference & Live Voice Ops Desk
+Execute quantized 4-bit ONNX models (`SmolLM-360M-Instruct`, `Qwen2.5-0.5B-Instruct`, `all-MiniLM-L6-v2-ONNX`) directly inside the browser via `src/services/browser_inference.ts` (WebGPU with WASM fallback, explicit VRAM guardrails, and regex DLP secret redaction) for zero-cloud UI analysis, paired with real-time voice briefings and swarm hand-offs in `Standups` (`Standup_Meeting_Area`, `Live_Voice_Hub`, `/v1/engine/live-voice`, `/v1/engine/speak`, `/v1/engine/transcribe`, supporting local Piper/Kokoro/Whisper loopback sidecars).
+
+### 10. Multi-Node LAN "Swarm Bunker" & Turnkey Department Packs
+Discover and coordinate local compute nodes across your LAN via mDNS (`POST /v1/infra/nodes/discover`, `GET /v1/infra/nodes`, `BUNKER_NODES`), deploy plug-and-play department crews from `starter_kits/` (`customer_success`, `explorer_scout`, `finance_compliance`, `marketing_growth`) and `Template_Store`, execute parallel specialist waves via `SharedBlackboard` and topological `petgraph` DAGs, and survive restarts cleanly with SQLite durable step memoization and suspended-mission checkpoint resumption.
 
 </details>
 
