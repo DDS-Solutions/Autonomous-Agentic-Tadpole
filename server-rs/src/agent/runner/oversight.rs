@@ -64,15 +64,7 @@ pub(crate) fn build_redacted_action_preview(
     workspace_root: &std::path::Path,
 ) -> (Option<String>, Vec<String>) {
     let normalized = super::tools::normalize_tool_name(tool_name);
-    let target_path = params
-        .get("path")
-        .or_else(|| params.get("file_path"))
-        .or_else(|| params.get("filename"))
-        .or_else(|| params.get("file_name"))
-        .or_else(|| params.get("file"))
-        .or_else(|| params.get("target_path"))
-        .and_then(|v| v.as_str())
-        .map(|s| s.replace('\\', "/"));
+    let target_path = super::tools::extract_target_path(params).map(|s| s.replace('\\', "/"));
 
     let mut target_paths = Vec::new();
     if let Some(ref p) = target_path {

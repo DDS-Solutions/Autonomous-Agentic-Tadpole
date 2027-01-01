@@ -24,10 +24,26 @@ use reqwest::{header, Client};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
+pub(crate) struct OpenAIAssistantToolCallFunction {
+    name: String,
+    arguments: String,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub(crate) struct OpenAIAssistantToolCall {
+    id: String,
+    #[serde(rename = "type")]
+    tool_type: String,
+    function: OpenAIAssistantToolCallFunction,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq)]
 pub(crate) struct OpenAIMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_calls: Option<Vec<OpenAIAssistantToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_call_id: Option<String>,
 }
@@ -159,6 +175,7 @@ impl OpenAIProvider {
             req_messages.push(OpenAIMessage {
                 role: "system".to_string(),
                 content: Some(system_prompt.to_string()),
+                tool_calls: None,
                 tool_call_id: None,
             });
         } else if has_vectors {
@@ -175,6 +192,7 @@ impl OpenAIProvider {
                     req_messages.push(OpenAIMessage {
                         role: "system".to_string(),
                         content: Some(content.clone()),
+                        tool_calls: None,
                         tool_call_id: None,
                     });
                 }
@@ -182,18 +200,40 @@ impl OpenAIProvider {
                     req_messages.push(OpenAIMessage {
                         role: "user".to_string(),
                         content: Some(content.clone()),
+                        tool_calls: None,
                         tool_call_id: None,
                     });
                 }
-                ChatMessage::Assistant { content, .. } => {
-                    let effective_content = if content.trim().is_empty() {
-                        "Acknowledged. Executing action.".to_string()
+                ChatMessage::Assistant { content, tool_calls } => {
+                    let wire_tool_calls = if !is_local_or_bridge {
+                        tool_calls.as_ref().filter(|tcs| !tcs.is_empty()).map(|tcs| {
+                            tcs.iter()
+                                .enumerate()
+                                .map(|(idx, tc)| OpenAIAssistantToolCall {
+                                    id: format!("call_{}", idx),
+                                    tool_type: "function".to_string(),
+                                    function: OpenAIAssistantToolCallFunction {
+                                        name: tc.name.clone(),
+                                        arguments: serde_json::to_string(&tc.args)
+                                            .unwrap_or_else(|_| "{}".to_string()),
+                                    },
+                                })
+                                .collect::<Vec<_>>()
+                        })
                     } else {
-                        content.clone()
+                        None
+                    };
+                    let effective_content = if content.trim().is_empty() && wire_tool_calls.is_none() {
+                        Some("Acknowledged. Executing action.".to_string())
+                    } else if content.trim().is_empty() {
+                        None
+                    } else {
+                        Some(content.clone())
                     };
                     req_messages.push(OpenAIMessage {
                         role: "assistant".to_string(),
-                        content: Some(effective_content),
+                        content: effective_content,
+                        tool_calls: wire_tool_calls,
                         tool_call_id: None,
                     });
                 }
@@ -210,12 +250,14 @@ impl OpenAIProvider {
                         req_messages.push(OpenAIMessage {
                             role: "user".to_string(),
                             content: Some(obs_text),
+                            tool_calls: None,
                             tool_call_id: None,
                         });
                     } else {
                         req_messages.push(OpenAIMessage {
                             role: "tool".to_string(),
                             content: Some(content.clone()),
+                            tool_calls: None,
                             tool_call_id: Some(tool_call_id.clone()),
                         });
                     }
@@ -228,11 +270,13 @@ impl OpenAIProvider {
             req_messages.push(OpenAIMessage {
                 role: "assistant".to_string(),
                 content: Some(r.to_string()),
+                tool_calls: None,
                 tool_call_id: None,
             });
             req_messages.push(OpenAIMessage {
                 role: "user".to_string(),
                 content: Some("CRITICAL ERROR: Your previous tool call was malformed. Please fix the JSON syntax and try again. Ensure all arguments are inside the brackets and there are no stray characters.".to_string()),
+                tool_calls: None,
                 tool_call_id: None,
             });
         }
@@ -492,7 +536,10 @@ impl OpenAIProvider {
                             }
                             Err(e) => {
                                 tracing::warn!("🛠️ [OpenAI] Extraction error during recovery: {}", e);
-                                return Err(AppError::InternalServerError(e.to_string()));
+                                return Err(AppError::BadRequest(format!(
+                                    "Malformed tool call extraction: {}",
+                                    e
+                                )));
                             }
                         }
                     }
@@ -565,7 +612,10 @@ impl OpenAIProvider {
             Err(crate::agent::runner::parser::ParserError::NoCallsFound) => {} // Ignore narrative-only
             Err(e) => {
                 tracing::warn!("🛠️ [Polyglot] Extraction failed: {}", e);
-                return Err(AppError::InternalServerError(e.to_string()));
+                return Err(AppError::BadRequest(format!(
+                    "Malformed tool call extraction: {}",
+                    e
+                )));
             }
         }
 

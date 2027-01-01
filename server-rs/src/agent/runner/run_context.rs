@@ -64,6 +64,8 @@ pub struct RunContext {
     pub cancel_handle: crate::agent::swarm_orchestrator::MissionHandle,
     /// Optional isolated Git worktree sandbox bound to `workspace_root` & `fs_adapter`.
     pub worktree_sandbox: Option<crate::adapter::worktree::WorktreeSandbox>,
+    /// True when executing inside an isolated Git worktree (owned directly or inherited from parent).
+    pub in_isolated_worktree: bool,
     /// Shared micro-USD budget cap (1 USD = 1_000_000 micros) enabling live top-ups mid-flight.
     pub budget_limit_micro_usd: Arc<std::sync::atomic::AtomicU64>,
     /// Server-only seeded conversation history for CAS branch replay.
@@ -122,6 +124,7 @@ impl Default for RunContext {
             cascade_routing: false,
             cancel_handle: crate::agent::swarm_orchestrator::MissionHandle::new("default-mission"),
             worktree_sandbox: None,
+            in_isolated_worktree: false,
             budget_limit_micro_usd: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             seed_history: None,
         }
@@ -155,7 +158,7 @@ impl RunContext {
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty() && *s != "." && *s != "..")
             .map(|s| s.to_string())
-            .unwrap_or_else(|| "executive-core".to_string());
+            .unwrap_or_else(|| self.mission_id.clone());
 
         TaskPayload {
             message,

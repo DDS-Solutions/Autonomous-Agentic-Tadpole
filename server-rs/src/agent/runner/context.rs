@@ -164,6 +164,7 @@ impl AgentRunner {
         }
 
         // Phase 3: Isolated Git Worktree binding (FR-11 enforced)
+        let mut in_isolated_worktree = false;
         if payload.isolated_worktree == Some(true) {
             if safe_mode
                 || accept_mode == crate::agent::types::AcceptMode::Observe
@@ -189,6 +190,7 @@ impl AgentRunner {
             })??;
             workspace_root = sandbox.worktree_path.clone();
             worktree_sandbox = Some(sandbox);
+            in_isolated_worktree = true;
         } else if depth > 0 {
             // Sub-agent inheritance: if spawned under an active parent mission that owns an
             // isolated Git worktree (or shared workspace root), bind the child's workspace_root
@@ -198,11 +200,14 @@ impl AgentRunner {
                 if let Some(parent_ctx) = self.state.comms.mission_contexts.get(root_id) {
                     if parent_ctx.worktree_sandbox.is_some() || parent_ctx.workspace_root.exists() {
                         workspace_root = parent_ctx.workspace_root.clone();
+                        in_isolated_worktree = parent_ctx.worktree_sandbox.is_some()
+                            || parent_ctx.in_isolated_worktree;
                         tracing::info!(
-                            "🌿 [Swarm] Sub-agent '{}' inheriting parent mission '{}' workspace root: {}",
+                            "🌿 [Swarm] Sub-agent '{}' inheriting parent mission '{}' workspace root: {} (isolated_worktree={})",
                             agent_id,
                             root_id,
-                            workspace_root.display()
+                            workspace_root.display(),
+                            in_isolated_worktree
                         );
                     }
                 }
@@ -301,6 +306,7 @@ impl AgentRunner {
                 }
             },
             worktree_sandbox,
+            in_isolated_worktree,
             budget_limit_micro_usd: {
                 let initial_cap = if budget_usd > 0.0 { budget_usd } else { 10.0 };
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(

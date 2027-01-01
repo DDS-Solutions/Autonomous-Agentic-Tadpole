@@ -237,6 +237,35 @@ impl AnthropicProvider {
             }
         }
 
+        // Anthropic requires conversations to start with a `user` message and every `tool_use`
+        // block in an assistant message to be matched by a `tool_result` in the next user message.
+        if !pending_tool_use_ids.is_empty() {
+            let mut missing_results = Vec::new();
+            let mut sorted_ids: Vec<String> = pending_tool_use_ids.into_iter().collect();
+            sorted_ids.sort();
+            for id in sorted_ids {
+                missing_results.push(AnthropicContentBlock::ToolResult {
+                    tool_use_id: id,
+                    content: "(No tool result recorded)".to_string(),
+                    cache_control: None,
+                });
+            }
+            push_blocks(&mut anthropic_messages, "user", missing_results);
+        }
+
+        if anthropic_messages.first().is_some_and(|m| m.role != "user") {
+            anthropic_messages.insert(
+                0,
+                AnthropicMessage {
+                    role: "user".to_string(),
+                    content: vec![AnthropicContentBlock::Text {
+                        text: "Proceed with the assigned task.".to_string(),
+                        cache_control: None,
+                    }],
+                },
+            );
+        }
+
         anthropic_messages
     }
 

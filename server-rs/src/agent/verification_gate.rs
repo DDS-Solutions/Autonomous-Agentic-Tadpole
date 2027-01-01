@@ -76,6 +76,7 @@ impl Default for VerificationGate {
     fn default() -> Self {
         let mut sensitive = HashSet::new();
         sensitive.insert("write_file".to_string());
+        sensitive.insert("patch_file".to_string());
         sensitive.insert("delete_file".to_string());
         sensitive.insert("execute_shell".to_string());
         sensitive.insert("deploy_blueprint".to_string());

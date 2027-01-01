@@ -11,34 +11,9 @@ use super::super::{AgentRunner, RunContext};
 use crate::agent::runner::fs_tools::{paginate_file_content, parse_line_arg};
 use crate::agent::runner::tools::error::ToolExecutionError;
 
-/// Exact credential/secret file filter replacing naive substring checks so legitimate
-/// source files (`tokenizer.rs`, `secret_redactor.rs`, `key.rs`) remain readable while
-/// real secrets (`.env`, private keys, credential stores, live SQLite DBs) remain blocked.
+/// Delegates to the canonical secret-path classifier in `utils::security`.
 pub(crate) fn is_prohibited_secret_path(path_str: &str) -> bool {
-    let norm = path_str.replace('\\', "/").to_lowercase();
-    let file_name = norm.rsplit('/').next().unwrap_or(&norm);
-
-    // Public non-secret templates are explicitly readable
-    if matches!(file_name, ".env.example" | ".env.schema" | ".env.template") {
-        return false;
-    }
-
-    if crate::adapter::worktree::WorktreeSandbox::is_sensitive_snapshot_path(&norm) {
-        return true;
-    }
-
-    file_name == "secrets.json"
-        || file_name == "client_secret.json"
-        || file_name.starts_with("id_rsa")
-        || file_name.starts_with("id_ed25519")
-        || file_name.ends_with(".p12")
-        || file_name.ends_with(".pfx")
-        || file_name.ends_with(".jks")
-        || file_name.ends_with(".db")
-        || file_name.ends_with(".db-wal")
-        || file_name.ends_with(".db-shm")
-        || file_name.ends_with(".sqlite")
-        || file_name.ends_with(".sqlite3")
+    crate::utils::security::is_prohibited_secret_path(path_str)
 }
 
 impl AgentRunner {
@@ -165,14 +140,7 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
         ) -> Result<String, ToolExecutionError> {
-        let path_str = fc
-            .args
-            .get("path")
-            .or_else(|| fc.args.get("filename"))
-            .or_else(|| fc.args.get("file_name"))
-            .or_else(|| fc.args.get("file"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let path_str = crate::agent::runner::tools::extract_target_path(&fc.args).unwrap_or("");
 
         tracing::info!(
             "🔍 [Sovereignty] Agent {} requesting codebase read: {}",
@@ -225,8 +193,13 @@ impl AgentRunner {
             }
         }
 
-        // Resolve path relative to engine base_dir (falling back to CWD if base_dir is empty)
-        let root = if self.state.base_dir.exists() {
+        // Resolve path relative to active isolated worktree FIRST when running inside a
+        // worktree sandbox (prevents stale pre-edit reads from base_dir), otherwise engine base_dir.
+        let root = if (ctx.worktree_sandbox.is_some() || ctx.in_isolated_worktree)
+            && ctx.workspace_root.exists()
+        {
+            ctx.workspace_root.clone()
+        } else if self.state.base_dir.exists() {
             self.state.base_dir.clone()
         } else {
             std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))

@@ -523,4 +523,109 @@ async fn test_mission_checkpoint_uses_monotonic_turn_index_and_restores() {
     assert_eq!(restored.len(), 3);
 }
 
+#[tokio::test]
+async fn test_self_annealing_terminates_after_two_retries_no_infinite_loop() {
+    // Persistent HTTP 400 (AppError::BadRequest -> Repairable) MUST terminate after 2 anneal
+    // attempts (1 initial call + 2 self-annealing retries = 3 total calls), never spinning forever.
+    let always_400 = crate::test_support::ProviderStub::start(
+        axum::http::StatusCode::BAD_REQUEST,
+        "malformed tool call schema",
+        false,
+    )
+    .await;
+    let state = crate::test_support::state_with_agent("anneal-worker", &always_400.base_url).await;
+    let runner = AgentRunner::new(state);
+    let mut ctx = runner
+        .resolve_agent_context(
+            "anneal-worker",
+            &crate::agent::types::TaskPayload {
+                message: "Run check".to_string(),
+                ..Default::default()
+            },
+            "m-anneal-terminate",
+            0,
+            &[],
+        )
+        .await
+        .unwrap();
+
+    let mut rg_attempts = 0;
+    let mut escalated = false;
+    let mut running_cost = 0.0;
+    let mut usage = None;
+    let msgs = vec![crate::agent::types::ChatMessage::user("Run check")];
+
+    let res = runner
+        .invoke_turn_with_recovery(
+            &mut ctx,
+            "System",
+            "USER: Run check",
+            &msgs,
+            &[],
+            1,
+            &mut rg_attempts,
+            &mut escalated,
+            &mut running_cost,
+            &mut usage,
+        )
+        .await;
+
+    assert!(matches!(res, Err(AppError::BadRequest(_))));
+    assert_eq!(
+        always_400.calls.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "Expected 1 initial call + 2 bounded annealing retries (3 total)"
+    );
+}
+
+#[tokio::test]
+async fn test_suspended_mission_reattaches_for_checkpoint_resume() {
+    let provider = crate::test_support::ProviderStub::start(
+        axum::http::StatusCode::OK,
+        "resumed cleanly",
+        false,
+    )
+    .await;
+    let state = crate::test_support::state_with_agent("resume-worker", &provider.base_url).await;
+    let mission = crate::agent::mission::create_mission(
+        &state.resources.pool,
+        "resume-worker",
+        "Interrupted mission",
+        1.0,
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE mission_history SET status = 'suspended' WHERE id = ?1")
+        .bind(&mission.id)
+        .execute(&state.resources.pool)
+        .await
+        .unwrap();
+
+    let prior = serde_json::to_string(&vec!["USER: step 1", "ASSISTANT: partial work"]).unwrap();
+    crate::agent::mission::save_mission_checkpoint(
+        &state.resources.pool,
+        &mission.id,
+        5,
+        &prior,
+        None,
+    )
+    .await
+    .unwrap();
+
+    let runner = AgentRunner::new(state.clone());
+    let payload = crate::agent::types::TaskPayload {
+        message: "Continue work".to_string(),
+        cluster_id: Some(mission.id.clone()),
+        ..Default::default()
+    };
+    let resumed = runner
+        .initialize_mission_state("resume-worker", &payload, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        resumed.id, mission.id,
+        "Suspended mission must be re-attached rather than minting a brand-new UUID"
+    );
+}
+
 // Metadata: [tests]

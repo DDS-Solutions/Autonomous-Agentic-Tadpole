@@ -198,11 +198,17 @@ impl AgentRunner {
             error_detail, user_directive
         );
 
-        let result = self
-            .call_provider(ctx, system_prompt, &correction_prompt, Some(tools.to_vec()))
-            .await?;
-
+        // Increment attempt budget BEFORE invoking provider so persistent errors always terminate.
         *attempt_count += 1;
+
+        let result = tokio::select! {
+            biased;
+            _ = ctx.cancel_handle.cancelled() => {
+                return Err(AppError::Conflict("Mission cancelled during self-annealing".to_string()));
+            }
+            res = self.call_provider(ctx, system_prompt, &correction_prompt, Some(tools.to_vec())) => res?,
+        };
+
         let (sent_text, sent_calls, sent_usage) = result;
         *output_text = sent_text;
         *function_calls = sent_calls;

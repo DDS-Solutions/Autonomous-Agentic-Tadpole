@@ -235,7 +235,11 @@ pub async fn bm25_search_handler(
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AppError> {
     let engine = crate::services::rag_fusion::get_or_create_bm25_engine(&state.base_dir).await;
-    let results = engine.search(&query.q, query.top_k.unwrap_or(10));
+    let q_owned = query.q.clone();
+    let top_k = query.top_k.unwrap_or(10);
+    let results = tokio::task::spawn_blocking(move || engine.search(&q_owned, top_k))
+        .await
+        .map_err(|e| AppError::InternalServerError(format!("BM25 search worker panicked: {}", e)))?;
 
     Ok((
         StatusCode::OK,

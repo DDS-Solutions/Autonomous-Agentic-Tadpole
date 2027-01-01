@@ -100,6 +100,7 @@ impl AgentRunner {
         let mut output_text = String::new();
         let mut usage: Option<crate::agent::types::TokenUsage> = None;
         let mut turn_count = 0;
+        let mut checkpoint_turn_offset: i64 = 0;
         let mut conversation_history = if let Some(ref seed) = effective_ctx.seed_history {
             let mut h = seed.clone();
             h.push(format!("USER: {}", payload.message));
@@ -113,6 +114,7 @@ impl AgentRunner {
         {
             match serde_json::from_str::<Vec<String>>(&state_blob) {
                 Ok(mut restored) if !restored.is_empty() => {
+                    checkpoint_turn_offset = saved_turn.max(0);
                     tracing::info!(
                         "♻️ [Recovery] Resumed mission '{}' from durable checkpoint at turn {} ({} turns)",
                         effective_ctx.mission_id,
@@ -458,7 +460,8 @@ impl AgentRunner {
                     continue;
                 }
 
-                // Final reasoning turn: enforce Sentinel Gate with genuine 2-attempt retry budget
+                // Final reasoning turn: enforce Sentinel Gate (1 re-prompt for narrative responses,
+                // 2nd retry only if model stalls with blank output or asks user for instructions)
                 let mut sentinel_attempts = 0;
                 while sentinel_attempts < 2 {
                     let prev_attempts = sentinel_attempts;
@@ -475,11 +478,18 @@ impl AgentRunner {
                     .await
                     .map_err(|e| (e, usage.clone()))?;
 
-                    // Stop retrying if gate did not fire, produced tool calls, hit degraded stub, or completed
+                    let is_stalled_orchestrator =
+                        crate::agent::cascade_router::CascadeRouter::detect_stall_pattern(
+                            &turn_text,
+                        )
+                        .is_some();
+                    // Only burn a 2nd sentinel retry on blank responses or stalled orchestrators;
+                    // non-empty narrative specialist replies finish after 1 nudge to avoid 3x token burn.
                     if sentinel_attempts == prev_attempts
                         || !function_calls.is_empty()
                         || turn_text.contains("DEGRADED")
                         || turn_text.contains("complete_mission")
+                        || (!turn_text.trim().is_empty() && !is_stalled_orchestrator)
                     {
                         break;
                     }
@@ -604,16 +614,18 @@ impl AgentRunner {
                     }
                 }
 
-                if let Ok(state_json) = serde_json::to_string(&conversation_history) {
-                    let parent_id_ref = ctx.active_node_id.lock().clone();
-                    let _ = crate::agent::mission::save_mission_checkpoint(
-                        &self.state.resources.pool,
-                        &ctx.mission_id,
-                        turn_count as i64,
-                        &state_json,
-                        parent_id_ref.as_deref(),
-                    )
-                    .await;
+                if effective_ctx.seed_history.is_none() {
+                    if let Ok(state_json) = serde_json::to_string(&conversation_history) {
+                        let parent_id_ref = ctx.active_node_id.lock().clone();
+                        let _ = crate::agent::mission::save_mission_checkpoint(
+                            &self.state.resources.pool,
+                            &ctx.mission_id,
+                            checkpoint_turn_offset + turn_count as i64,
+                            &state_json,
+                            parent_id_ref.as_deref(),
+                        )
+                        .await;
+                    }
                 }
 
                 if let Some(e) = batch.first_fatal_error {

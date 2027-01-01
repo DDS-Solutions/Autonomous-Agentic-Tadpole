@@ -18,7 +18,7 @@ mod path;
 mod redact;
 mod shell;
 
-pub use path::{validate_path, SafePath};
+pub use path::{is_prohibited_secret_path, validate_path, SafePath};
 pub use redact::{redact_secrets, sanitize_id};
 pub use shell::{
     is_network_capable_mcp_tool, validate_shell_command, validate_tokenized_command,

@@ -226,8 +226,9 @@ impl AgentRunner {
                 // High blast-radius rejections on surgical `patch_file` or isolated worktree sandboxes
                 // escalate to human Oversight review instead of dead-ending safe refactors.
                 let is_blast_radius_only = reason.contains("exceeds safety threshold");
-                let is_safe_surgical_or_isolated =
-                    fc.name == "patch_file" || ctx.worktree_sandbox.is_some();
+                let is_safe_surgical_or_isolated = fc.name == "patch_file"
+                    || ctx.worktree_sandbox.is_some()
+                    || ctx.in_isolated_worktree;
                 if is_blast_radius_only && is_safe_surgical_or_isolated {
                     tracing::warn!(
                         "⚠️ [Aletheia] High blast radius on '{}' ({}) — escalating surgical/worktree edit to Oversight instead of hard rejection.",
@@ -620,12 +621,7 @@ impl AgentRunner {
         let Some(leases) = self.state.comms.mission_leases.get(mission_id) else {
             return false;
         };
-        let target_path = args
-            .get("path")
-            .or_else(|| args.get("file_path"))
-            .or_else(|| args.get("target_path"))
-            .and_then(|v| v.as_str())
-            .map(|s| s.replace('\\', "/"));
+        let target_path = super::extract_target_path(args).map(|s| s.replace('\\', "/"));
 
         leases.iter().any(|lease| {
             if lease.agent_id != agent_id || lease.normalized_tool != normalized_tool {

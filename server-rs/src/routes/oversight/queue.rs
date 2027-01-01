@@ -595,11 +595,7 @@ pub async fn decide_oversight(
     if approved && scope == ApprovalScope::Mission {
         if let (Some(ref mid), Some(ref tc)) = (&entry.mission_id, &entry.tool_call) {
             let normalized_tool = crate::agent::runner::tools::normalize_tool_name(&tc.skill);
-            let path_prefix = tc
-                .params
-                .get("path")
-                .or_else(|| tc.params.get("file_path"))
-                .and_then(|v| v.as_str())
+            let path_prefix = crate::agent::runner::tools::extract_target_path(&tc.params)
                 .and_then(|p| std::path::Path::new(p).parent())
                 .map(|parent| parent.to_string_lossy().replace('\\', "/"))
                 .filter(|s| !s.is_empty());

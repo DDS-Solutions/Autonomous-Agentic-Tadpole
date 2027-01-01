@@ -548,6 +548,7 @@ impl EngineAgent {
             cascade_routing: self.runner_policy.cascade_routing,
             cancel_handle: crate::agent::swarm_orchestrator::MissionHandle::new("system-internal"),
             worktree_sandbox: None,
+            in_isolated_worktree: false,
             budget_limit_micro_usd: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
                 (if self.economics.budget_usd > 0.0 { self.economics.budget_usd } else { 10.0 } * 1_000_000.0).round() as u64,
             )),

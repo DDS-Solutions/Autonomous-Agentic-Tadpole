@@ -96,14 +96,15 @@ pub fn load_core_tool_manifest() -> Vec<ToolDefinitionData> {
         },
         ToolDefinitionData {
             name: "archive_to_global_vault".to_string(),
-            description: "Archives critical intelligence to the global vault.".to_string(),
+            description: "Archives critical intelligence to durable institutional memory (and optional vector vault).".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "content": { "type": "string" },
-                    "summary": { "type": "string" }
+                    "topic": { "type": "string", "description": "Short topic label for indexing (alias: summary)." },
+                    "content": { "type": "string", "description": "The reusable finding or lesson to archive." },
+                    "summary": { "type": "string", "description": "Optional alias for topic." }
                 },
-                "required": ["content", "summary"]
+                "required": ["topic", "content"]
             }),
         },
         ToolDefinitionData {

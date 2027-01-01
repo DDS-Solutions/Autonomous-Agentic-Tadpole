@@ -78,24 +78,39 @@ pub async fn get_or_create_bm25_engine(
     engine
 }
 
-/// Extracts up to 4 normalized significant search tokens for parameterized SQLite LIKE queries.
+/// Extracts up to 4 high-signal normalized search tokens for parameterized SQLite LIKE queries,
+/// prioritizing code identifiers (`_`, `-`, digits) and longer domain terms over boilerplate verbs.
 pub(crate) fn extract_search_tokens(query: &str) -> Vec<String> {
     const STOPWORDS: &[&str] = &[
         "the", "and", "for", "with", "that", "this", "from", "into", "what", "when", "where",
         "how", "why", "are", "was", "were", "have", "has", "had", "not", "but", "can", "will",
+        "please", "review", "check", "update", "inspect", "audit", "help", "make", "need",
+        "want", "about", "should", "would", "could", "using", "files", "file", "codebase",
+        "code", "repo", "repository", "project", "system", "current", "existing", "all",
     ];
-    let mut tokens = Vec::new();
-    for raw in query
-        .to_lowercase()
+    let mut scored: Vec<(usize, usize, String)> = Vec::new();
+    for (idx, raw) in query
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+        .enumerate()
     {
-        if raw.len() >= 3 && !STOPWORDS.contains(&raw) && !tokens.iter().any(|t| t == raw) {
-            tokens.push(raw.to_string());
-            if tokens.len() >= 4 {
-                break;
-            }
+        let lower = raw.to_lowercase();
+        if lower.len() < 3 || STOPWORDS.contains(&lower.as_str()) {
+            continue;
         }
+        if scored.iter().any(|(_, _, t)| t == &lower) {
+            continue;
+        }
+        // Score identifier-like terms (`_`, `-`, CamelCase, digits) and longer domain nouns highest
+        let has_ident_marker = raw.contains('_')
+            || raw.contains('-')
+            || raw.chars().any(|c| c.is_ascii_digit())
+            || (raw.chars().any(|c| c.is_uppercase()) && raw.chars().any(|c| c.is_lowercase()));
+        let priority = lower.len() + if has_ident_marker { 12 } else { 0 };
+        scored.push((priority, idx, lower));
     }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let mut tokens: Vec<String> = scored.into_iter().take(4).map(|(_, _, t)| t).collect();
+
     if tokens.is_empty() {
         let trimmed = query.trim().to_lowercase();
         if !trimmed.is_empty() {
@@ -143,9 +158,16 @@ pub async fn query_hybrid_local_memory(
     let p3 = tokens.get(2).map(|t| escape_like_pattern(t));
     let p4 = tokens.get(3).map(|t| escape_like_pattern(t));
 
-    // 1. BM25 Lexical Retrieval
+    // 1. BM25 Lexical Retrieval (offloaded via spawn_blocking to avoid blocking Tokio workers)
     let bm25_engine = get_or_create_bm25_engine(base_dir).await;
-    let bm25_hits = bm25_engine.search(trimmed, top_k * 2);
+    let query_owned = trimmed.to_string();
+    let bm25_limit = top_k * 2;
+    let bm25_hits = tokio::task::spawn_blocking(move || bm25_engine.search(&query_owned, bm25_limit))
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!("⚠️ [rag_fusion] BM25 search worker panicked: {}", e);
+            Vec::new()
+        });
     let bm25_candidates: Vec<RagCandidate> = bm25_hits
         .into_iter()
         .map(|hit| RagCandidate {
@@ -159,7 +181,7 @@ pub async fn query_hybrid_local_memory(
         .collect();
 
     // 2. TrustGraph Entity Retrieval
-    let graph_rows = sqlx::query(
+    let graph_rows = match sqlx::query(
         r#"SELECT id, name, type, description
            FROM graph_entities
            WHERE (?1 IS NOT NULL AND (lower(name) LIKE ?1 ESCAPE '\' OR lower(COALESCE(description, '')) LIKE ?1 ESCAPE '\'))
@@ -175,7 +197,13 @@ pub async fn query_hybrid_local_memory(
     .bind(candidate_limit)
     .fetch_all(pool)
     .await
-    .unwrap_or_default();
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::warn!("⚠️ [rag_fusion] graph_entities lookup failed: {}", err);
+            Vec::new()
+        }
+    };
 
     let graph_candidates: Vec<RagCandidate> = graph_rows
         .into_iter()
@@ -203,7 +231,7 @@ pub async fn query_hybrid_local_memory(
     };
 
     // 3a. Institutional Knowledge Store (SQLite `knowledge_store_meta`)
-    let iks_rows = sqlx::query(
+    let iks_rows = match sqlx::query(
         r#"SELECT id, topic, title, text, confidence, human_confirmed
            FROM knowledge_store_meta
            WHERE (ttl IS NULL OR ttl > unixepoch())
@@ -223,7 +251,13 @@ pub async fn query_hybrid_local_memory(
     .bind(candidate_limit)
     .fetch_all(pool)
     .await
-    .unwrap_or_default();
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::warn!("⚠️ [rag_fusion] knowledge_store_meta lookup failed: {}", err);
+            Vec::new()
+        }
+    };
 
     for row in iks_rows {
         let id: String = row.try_get("id").unwrap_or_default();
@@ -246,7 +280,7 @@ pub async fn query_hybrid_local_memory(
     }
 
     // 3b. SQLite `fallback_memories`
-    let mem_rows = sqlx::query(
+    let mem_rows = match sqlx::query(
         r#"SELECT id, text, mission_id
            FROM fallback_memories
            WHERE (?1 IS NOT NULL AND lower(text) LIKE ?1 ESCAPE '\')
@@ -263,7 +297,13 @@ pub async fn query_hybrid_local_memory(
     .bind(candidate_limit)
     .fetch_all(pool)
     .await
-    .unwrap_or_default();
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::warn!("⚠️ [rag_fusion] fallback_memories lookup failed: {}", err);
+            Vec::new()
+        }
+    };
 
     for row in mem_rows {
         let id: String = row.try_get("id").unwrap_or_default();
@@ -287,7 +327,7 @@ pub async fn query_hybrid_local_memory(
     }
 
     // 3c. SQLite `swarm_context` (shared mission findings)
-    let swarm_rows = sqlx::query(
+    let swarm_rows = match sqlx::query(
         r#"SELECT id, mission_id, agent_id, topic, finding
            FROM swarm_context
            WHERE (?1 IS NOT NULL AND (lower(topic) LIKE ?1 ESCAPE '\' OR lower(finding) LIKE ?1 ESCAPE '\'))
@@ -304,7 +344,13 @@ pub async fn query_hybrid_local_memory(
     .bind(candidate_limit)
     .fetch_all(pool)
     .await
-    .unwrap_or_default();
+    {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::warn!("⚠️ [rag_fusion] swarm_context lookup failed: {}", err);
+            Vec::new()
+        }
+    };
 
     for row in swarm_rows {
         let id: String = row.try_get("id").unwrap_or_default();
@@ -375,6 +421,9 @@ pub async fn persist_local_institutional_memory(
     let entry_id = uuid::Uuid::new_v4().to_string();
 
     // 1. Primary durable local store: `knowledge_store_meta` (SHA-256 deduplicated, no agents FK)
+    let mut persisted = false;
+    let mut last_err: Option<String> = None;
+
     let existing_id: Option<String> = sqlx::query_scalar(
         "SELECT id FROM knowledge_store_meta WHERE content_hash = ?1 LIMIT 1",
     )
@@ -385,17 +434,21 @@ pub async fn persist_local_institutional_memory(
     .flatten();
 
     let final_id = if let Some(existing) = existing_id {
-        let _ = sqlx::query(
+        if sqlx::query(
             "UPDATE knowledge_store_meta SET updated_at = ?1, access_count = access_count + 1 WHERE id = ?2",
         )
         .bind(now_unix)
         .bind(&existing)
         .execute(pool)
-        .await;
+        .await
+        .is_ok()
+        {
+            persisted = true;
+        }
         existing
     } else {
         let ttl = crate::agent::knowledge_store::KnowledgeStore::compute_ttl(false, None, now_unix);
-        let iks_insert = sqlx::query(
+        match sqlx::query(
             r#"INSERT INTO knowledge_store_meta
                (id, text, content_hash, topic, source_agent_id, confidence, ttl, human_confirmed,
                 created_at, updated_at, concept_type, title)
@@ -410,19 +463,22 @@ pub async fn persist_local_institutional_memory(
         .bind(now_unix)
         .bind(format!("Vault: {}", topic.trim()))
         .execute(pool)
-        .await;
-
-        if let Err(err) = iks_insert {
-            tracing::debug!(
-                "[rag_fusion] knowledge_store_meta write skipped ({}); continuing with fallback_memories",
-                err
-            );
+        .await
+        {
+            Ok(_) => persisted = true,
+            Err(err) => {
+                tracing::warn!(
+                    "⚠️ [rag_fusion] knowledge_store_meta write failed ({}); trying fallback_memories",
+                    err
+                );
+                last_err = Some(err.to_string());
+            }
         }
         entry_id.clone()
     };
 
     // 2. Secondary agent-scoped mirror in `fallback_memories` ONLY when `agent_id` exists in `agents`
-    //    (honors `FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE`).
+    //    (honors `FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE`) and deduplicated.
     let agent_exists: bool = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM agents WHERE id = ?1",
     )
@@ -433,15 +489,44 @@ pub async fn persist_local_institutional_memory(
         > 0;
 
     if agent_exists {
-        let _ = sqlx::query(
-            "INSERT INTO fallback_memories (id, agent_id, text, mission_id) VALUES (?1, ?2, ?3, ?4)",
+        let already_in_fallback: bool = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM fallback_memories WHERE agent_id = ?1 AND mission_id = ?2 AND text = ?3",
         )
-        .bind(uuid::Uuid::new_v4().to_string())
         .bind(agent_id)
-        .bind(&nugget_text)
         .bind(mission_id)
-        .execute(pool)
-        .await;
+        .bind(&nugget_text)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0)
+            > 0;
+
+        if already_in_fallback {
+            persisted = true;
+        } else {
+            match sqlx::query(
+                "INSERT INTO fallback_memories (id, agent_id, text, mission_id) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(uuid::Uuid::new_v4().to_string())
+            .bind(agent_id)
+            .bind(&nugget_text)
+            .bind(mission_id)
+            .execute(pool)
+            .await
+            {
+                Ok(_) => persisted = true,
+                Err(err) => {
+                    tracing::warn!("⚠️ [rag_fusion] fallback_memories mirror write failed: {}", err);
+                    last_err.get_or_insert_with(|| err.to_string());
+                }
+            }
+        }
+    }
+
+    if !persisted {
+        return Err(crate::error::AppError::InternalServerError(format!(
+            "Failed to persist local institutional memory: {}",
+            last_err.unwrap_or_else(|| "no writable local memory table available".to_string())
+        )));
     }
 
     Ok(final_id)

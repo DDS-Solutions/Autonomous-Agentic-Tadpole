@@ -109,7 +109,10 @@ impl AgentRunner {
         let topic = fc
             .args
             .get("topic")
+            .or_else(|| fc.args.get("summary"))
             .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             .unwrap_or("General");
         let content = fc
             .args

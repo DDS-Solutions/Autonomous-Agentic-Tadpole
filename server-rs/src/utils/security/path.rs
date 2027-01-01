@@ -191,4 +191,46 @@ pub fn validate_path(base: &Path, user_path: &str) -> Result<SafePath, AppError>
     Ok(SafePath(result))
 }
 
+/// Canonical credential/secret path classifier shared across all filesystem, codebase,
+/// and grep tools. Allows legitimate engine source files (`tokenizer.rs`, `secret_redactor.rs`,
+/// `key.rs`, `.env.example`, `.env.schema`) while blocking real secret files and databases.
+pub fn is_prohibited_secret_path(path_str: &str) -> bool {
+    let norm = path_str.replace('\\', "/").to_lowercase();
+    let file_name = norm.rsplit('/').next().unwrap_or(&norm);
+
+    // Public non-secret templates are explicitly readable
+    if matches!(file_name, ".env.example" | ".env.schema" | ".env.template") {
+        return false;
+    }
+
+    if crate::adapter::worktree::WorktreeSandbox::is_sensitive_snapshot_path(&norm) {
+        return true;
+    }
+
+    file_name == ".env"
+        || file_name.starts_with(".env.")
+        || file_name.starts_with(".env_")
+        || file_name == ".npmrc"
+        || file_name == ".netrc"
+        || norm.ends_with(".aws/credentials")
+        || norm.contains("/.aws/credentials")
+        || file_name == "credentials.json"
+        || file_name == "token.json"
+        || file_name == "secrets.json"
+        || file_name == "client_secret.json"
+        || file_name.starts_with("id_rsa")
+        || file_name.starts_with("id_ed25519")
+        || file_name.starts_with("id_ecdsa")
+        || file_name.ends_with(".pem")
+        || file_name.ends_with(".key")
+        || file_name.ends_with(".p12")
+        || file_name.ends_with(".pfx")
+        || file_name.ends_with(".jks")
+        || file_name.ends_with(".db")
+        || file_name.ends_with(".db-wal")
+        || file_name.ends_with(".db-shm")
+        || file_name.ends_with(".sqlite")
+        || file_name.ends_with(".sqlite3")
+}
+
 // Metadata: [security_path]

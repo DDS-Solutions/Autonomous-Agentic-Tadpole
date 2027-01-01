@@ -469,12 +469,23 @@ async fn test_blackboard_tools_facet_write_read_and_observe_block() {
 fn test_manifest_and_dispatcher_have_full_registration_parity() {
     let manifest = manifest::load_core_tool_manifest();
     let dispatcher = dispatcher::Dispatcher::new();
+    let manifest_names: std::collections::HashSet<&str> =
+        manifest.iter().map(|d| d.name.as_str()).collect();
 
     for def in &manifest {
         assert!(
             dispatcher.registry.get(&def.name).is_some(),
             "Manifest tool '{}' must be registered in Dispatcher",
             def.name
+        );
+    }
+
+    // Bidirectional parity: every tool registered in Dispatcher must also be documented in Manifest
+    for registered in dispatcher.registry.list_tools() {
+        assert!(
+            manifest_names.contains(registered.name.as_str()),
+            "Dispatcher tool '{}' is missing from core tool manifest",
+            registered.name
         );
     }
 
@@ -506,7 +517,7 @@ fn test_manifest_and_dispatcher_have_full_registration_parity() {
 
 #[test]
 fn test_secret_path_filter_allows_source_code_blocks_credentials() {
-    use crate::agent::runner::mission_tools::is_prohibited_secret_path;
+    use crate::utils::security::is_prohibited_secret_path;
 
     // Legitimate engine source files must NOT be blocked
     assert!(!is_prohibited_secret_path("server-rs/src/agent/tokenizer.rs"));
@@ -770,6 +781,143 @@ async fn test_aletheia_escalates_high_blast_radius_for_surgical_patch_file() {
     assert_eq!(
         validation.aletheia_verdict.as_deref(),
         Some("escalated_blast_radius")
+    );
+}
+
+#[tokio::test]
+async fn test_parameter_smuggling_and_fr11_normalized_prefix_blocked() {
+    use crate::agent::runner::tools::security::{DefaultSecurityManager, SecurityManager};
+    let state = Arc::new(AppState::new_minimal_mock().await);
+    let runner = AgentRunner::new(state);
+    let sec_mgr = DefaultSecurityManager;
+
+    let mut ctx = RunContext {
+        agent_id: "worker-smuggle".to_string(),
+        execution_plane: crate::agent::types::ExecutionPlane::SmbDigitalTwin,
+        ..Default::default()
+    };
+    ctx.mandate.path_boundary = Some("docs".to_string());
+
+    // 1. Parameter smuggling with conflicting path & filename MUST fail closed
+    let smuggled_fc = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "path": "docs/ok.md",
+            "filename": "server-rs/src/router.rs",
+            "target": "old",
+            "replacement": "new"
+        }),
+    };
+    let smuggle_err = sec_mgr
+        .pre_validate(&runner, &ctx, &smuggled_fc)
+        .await
+        .expect_err("Conflicting path aliases must fail closed");
+    assert!(
+        matches!(smuggle_err, error::ToolExecutionError::SecurityBlocked(ref m) if m.contains("Conflicting path parameter aliases")),
+        "Unexpected error: {:?}",
+        smuggle_err
+    );
+
+    // 2. FR-11 Plane 2 relative prefix bypass (`./server-rs/...`) MUST fail closed
+    let rel_bypass_fc = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "filename": "./server-rs/src/main.rs",
+            "target": "old",
+            "replacement": "new"
+        }),
+    };
+    let fr11_err = sec_mgr
+        .pre_validate(&runner, &ctx, &rel_bypass_fc)
+        .await
+        .expect_err("FR-11 must block ./server-rs/ mutations");
+    assert!(matches!(fr11_err, error::ToolExecutionError::SecurityBlocked(_)));
+}
+
+#[tokio::test]
+async fn test_patch_file_crlf_multiline_preserves_crlf_and_blocks_secrets() {
+    let state = Arc::new(AppState::new_minimal_mock().await);
+    let runner = AgentRunner::new(state);
+    let temp = tempfile::tempdir().unwrap();
+
+    // Create a Windows CRLF multi-line Rust source file
+    let crlf_content = "fn alpha() {\r\n    let x = 1;\r\n    let y = 2;\r\n}\r\n";
+    std::fs::write(temp.path().join("win.rs"), crlf_content).unwrap();
+    std::fs::write(temp.path().join(".env_prod"), "SECRET=abc\n").unwrap();
+    std::fs::write(temp.path().join(".npmrc"), "//registry/:_authToken=xyz\n").unwrap();
+
+    let ctx = RunContext {
+        agent_id: "worker-crlf".to_string(),
+        workspace_root: temp.path().to_path_buf(),
+        fs_adapter: crate::adapter::filesystem::FilesystemAdapter::new(temp.path().to_path_buf()),
+        skills: vec!["read_file".to_string(), "write_file".to_string()],
+        ..Default::default()
+    };
+
+    // LLM supplies LF multi-line target against CRLF file on disk
+    let patch_fc = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "filename": "win.rs",
+            "target": "    let x = 1;\n    let y = 2;",
+            "replacement": "    let x = 10;\n    let y = 20;"
+        }),
+    };
+    let res = runner.handle_patch_file(&ctx, &patch_fc).await.unwrap();
+    assert!(res.contains("Successfully patched win.rs"));
+
+    let written = std::fs::read_to_string(temp.path().join("win.rs")).unwrap();
+    assert_eq!(
+        written,
+        "fn alpha() {\r\n    let x = 10;\r\n    let y = 20;\r\n}\r\n",
+        "CRLF multi-line patch must match LF targets and preserve CRLF line endings"
+    );
+
+    // Workspace read_file & patch_file MUST block secret files (.env_prod, .npmrc)
+    let mut usage = None;
+    for secret in [".env_prod", ".npmrc"] {
+        let rf = ToolCall {
+            name: "read_file".to_string(),
+            args: serde_json::json!({ "filename": secret }),
+        };
+        assert!(matches!(
+            runner.handle_read_file(&ctx, &rf, &mut usage).await,
+            Err(error::ToolExecutionError::SecurityBlocked(_))
+        ));
+    }
+
+    // VerificationGate must include `patch_file` even with no synthetic blast_radius arg
+    let gate = crate::agent::verification_gate::VerificationGate::default();
+    assert!(
+        gate.requires_verification(&crate::agent::verification_gate::MutationProposal {
+            agent_id: "worker-crlf".to_string(),
+            skill_name: "patch_file".to_string(),
+            parameters: serde_json::json!({ "filename": "win.rs" }),
+            affected_path: Some("win.rs".to_string()),
+            reported_blast_radius: 1,
+            oversight_required: false,
+        }),
+        "patch_file must require Aletheia verification even without explicit blast_radius arg"
+    );
+}
+
+#[tokio::test]
+async fn test_persist_local_institutional_memory_errors_when_no_table_writable() {
+    let empty_pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    let err = crate::services::rag_fusion::persist_local_institutional_memory(
+        &empty_pool,
+        "ghost-agent",
+        "m-none",
+        "topic",
+        "content",
+    )
+    .await;
+    assert!(
+        err.is_err(),
+        "persist_local_institutional_memory must return Err when zero rows are persisted"
     );
 }
 

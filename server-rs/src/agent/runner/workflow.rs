@@ -129,7 +129,11 @@ impl AgentRunner {
             let failed_turn_usage = std::sync::Arc::new(parking_lot::Mutex::new(None));
             let failed_turn_usage_ref = failed_turn_usage.clone();
 
-            // Execute via durable step memoization + standard intelligence loop (supports tools)
+            // Execute via durable step memoization + standard intelligence loop (supports tools).
+            // Bind `seed_history: Some(vec![])` so each SOP step starts cleanly from `step_prompt`
+            // without loading or overwriting another step's raw turn checkpoints.
+            let mut step_ctx = ctx.clone();
+            step_ctx.seed_history = Some(Vec::new());
             match crate::agent::durable::execute_durable_step(
                 &self.state.resources.pool,
                 &workflow_id,
@@ -137,7 +141,7 @@ impl AgentRunner {
                 &step.title,
                 &durable_input,
                 || async {
-                    match self.execute_intelligence_loop(ctx, &step_payload).await {
+                    match self.execute_intelligence_loop(&step_ctx, &step_payload).await {
                         Ok(out) => Ok(DurableWorkflowStepOutput {
                             text: out.text,
                             usage: out.usage,

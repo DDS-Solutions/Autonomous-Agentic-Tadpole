@@ -576,9 +576,12 @@ impl AgentRunner {
             "⚙️ TOOL REFINEMENT: Standard operation.".to_string()
         };
 
-        // Model-Specific Protocol Injection for Local Models
-        if ctx.model_config.provider == crate::agent::types::ModelProvider::Ollama
-            || ctx.model_config.provider == crate::agent::types::ModelProvider::Local
+        // Model-Specific Protocol Injection for Local Models lacking native wire tool calling
+        // (e.g. gemma4:e4b, phi3). Native-tool Ollama models (qwen3, llama3) receive wire `tools`
+        // and must NOT receive a contradictory XML-only mandate.
+        if (ctx.model_config.provider == crate::agent::types::ModelProvider::Ollama
+            || ctx.model_config.provider == crate::agent::types::ModelProvider::Local)
+            && !ctx.model_config.supports_native_tools()
         {
             tool_mode_prefix.push_str("\n\n=== 🛠️ LOCAL MODEL TOOL CALLING MANDATE ===\n\
             Since you are a local model, native JSON schemas can sometimes be parsed incorrectly by the runtime wrapper. \
@@ -616,7 +619,7 @@ impl AgentRunner {
             2. Never write raw JSON tool calls outside of the <invoke_tool>...</invoke_tool> XML tags.\n\
             3. Always supply all required parameters within the JSON 'arguments' object matching the Tool Directory above.\n\
             4. Use start_line/end_line on read_file / read_codebase_file when inspecting large files or .tmp/tool_overflow/ dumps.\n\
-            5. When finished, call 'complete_mission' with 'final_report' (and 'artifact_paths' if you modified files).\n");
+            5. When finished, call 'complete_mission' with 'final_report' (and 'artifacts' array if you modified files).\n");
         }
 
         (

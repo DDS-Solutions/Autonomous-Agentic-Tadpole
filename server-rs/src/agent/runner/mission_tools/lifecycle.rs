@@ -85,8 +85,12 @@ impl AgentRunner {
         );
 
         // 🛡️ [Phase 3 Verification] Deterministic Artifact Verification
-        // If artifacts are declared in fc.args ("artifacts"), verify they actually exist on disk.
-        if let Some(artifacts_val) = fc.args.get("artifacts") {
+        // If artifacts are declared in fc.args ("artifacts" or alias "artifact_paths"), verify they exist on disk.
+        if let Some(artifacts_val) = fc
+            .args
+            .get("artifacts")
+            .or_else(|| fc.args.get("artifact_paths"))
+        {
             let artifact_paths: Vec<String> = if let Some(arr) = artifacts_val.as_array() {
                 arr.iter().filter_map(|v| v.as_str()).map(|s| s.to_string()).collect()
             } else if let Some(s) = artifacts_val.as_str() {

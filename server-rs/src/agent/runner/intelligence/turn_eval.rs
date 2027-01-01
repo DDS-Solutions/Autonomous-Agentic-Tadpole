@@ -28,15 +28,32 @@ pub(super) enum ProviderTurnOutcome {
 }
 
 /// Resolves the active model's context window size (preferring explicit override,
-/// then CapabilityMatrix inference, defaulting to 128k).
+/// respecting `OLLAMA_NUM_CTX` / conservative 32K default for local Ollama models so
+/// ContextSlicer triggers before Ollama silently clips the prompt, then CapabilityMatrix).
 pub(super) fn resolve_context_window(ctx: &RunContext) -> usize {
-    ctx.model_config.context_window.unwrap_or_else(|| {
-        crate::agent::capability_matrix::CapabilityMatrix::infer_capabilities(
-            &ctx.model_config.model_id,
-        )
-        .context_window
-        .unwrap_or(128_000)
-    }) as usize
+    if let Some(explicit) = ctx.model_config.context_window {
+        return explicit as usize;
+    }
+    let inferred = crate::agent::capability_matrix::CapabilityMatrix::infer_capabilities(
+        &ctx.model_config.model_id,
+    )
+    .context_window
+    .unwrap_or(128_000) as usize;
+
+    let is_local = matches!(
+        ctx.model_config.provider,
+        crate::agent::types::ModelProvider::Ollama | crate::agent::types::ModelProvider::Local
+    );
+    if is_local {
+        let local_cap = std::env::var("OLLAMA_NUM_CTX")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v >= 2048)
+            .unwrap_or(32_768);
+        return inferred.min(local_cap);
+    }
+
+    inferred
 }
 
 /// Validates that the assembled system prompt and structured messages fit inside the model's context window.

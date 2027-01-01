@@ -333,15 +333,47 @@ impl AgentRunner {
         let execution_mode = payload.resolved_execution_mode();
         let mut tx = self.state.resources.pool.begin_with("BEGIN IMMEDIATE").await?;
         let mission = if execution_mode.creates_mission() {
-            let mut m = crate::agent::mission::create_mission_in_tx(
-                &mut tx,
-                agent_id,
-                &mission_title,
-                mission_budget,
-            )
-            .await?;
+            // Crash-recovery resumption: if `cluster_id` or `root_mission_id` references an
+            // existing `suspended` mission for this agent, re-attach it so durable checkpoints resume.
+            let resume_candidate = payload
+                .cluster_id
+                .as_deref()
+                .or(payload.root_mission_id.as_deref())
+                .map(str::trim)
+                .filter(|id| !id.is_empty());
 
-            sqlx::query("UPDATE mission_history SET status = 'active' WHERE id = ?")
+            let resumed_mission = if let Some(candidate_id) = resume_candidate {
+                sqlx::query_as::<sqlx::Sqlite, crate::agent::types::Mission>(
+                    "SELECT id, agent_id, title, status, created_at, updated_at, budget_usd, cost_usd, is_degraded, is_pinned, active_node_id \
+                     FROM mission_history WHERE id = ?1 AND agent_id = ?2 AND status = 'suspended' LIMIT 1",
+                )
+                .bind(candidate_id)
+                .bind(agent_id)
+                .fetch_optional(&mut *tx)
+                .await?
+            } else {
+                None
+            };
+
+            let mut m = if let Some(existing) = resumed_mission {
+                tracing::info!(
+                    "♻️ [Recovery] Re-attaching suspended mission '{}' for agent '{}'",
+                    existing.id,
+                    agent_id
+                );
+                existing
+            } else {
+                crate::agent::mission::create_mission_in_tx(
+                    &mut tx,
+                    agent_id,
+                    &mission_title,
+                    mission_budget,
+                )
+                .await?
+            };
+
+            sqlx::query("UPDATE mission_history SET status = 'active', updated_at = ?1 WHERE id = ?2")
+                .bind(chrono::Utc::now())
                 .bind(&m.id)
                 .execute(&mut *tx)
                 .await?;

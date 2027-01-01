@@ -60,14 +60,49 @@ pub fn normalize_tool_name(raw: &str) -> String {
     s.to_string()
 }
 
+/// Canonical path-argument alias list inspected identically by security gates,
+/// oversight diff previews, lease matchers, and filesystem handlers.
+pub const PATH_ARG_ALIASES: &[&str] = &[
+    "path",
+    "file_path",
+    "target_path",
+    "filename",
+    "file_name",
+    "file",
+];
+
 /// Extracts the primary target file path from heterogeneous tool call JSON arguments.
 pub fn extract_target_path(args: &serde_json::Value) -> Option<&str> {
-    args.get("path")
-        .or_else(|| args.get("file_path"))
-        .or_else(|| args.get("filename"))
-        .or_else(|| args.get("file_name"))
-        .or_else(|| args.get("file"))
-        .and_then(|v| v.as_str())
+    for key in PATH_ARG_ALIASES {
+        if let Some(val) = args.get(*key).and_then(|v| v.as_str()).map(str::trim) {
+            if !val.is_empty() {
+                return Some(val);
+            }
+        }
+    }
+    None
+}
+
+/// Detects parameter smuggling where multiple path aliases (`path`, `filename`, `file_path`, etc.)
+/// are supplied simultaneously with distinct values. Returns `Some((first, conflicting))` on mismatch.
+pub fn has_conflicting_path_aliases(args: &serde_json::Value) -> Option<(String, String)> {
+    let mut first_norm: Option<(String, String)> = None;
+    for key in PATH_ARG_ALIASES {
+        if let Some(val) = args.get(*key).and_then(|v| v.as_str()).map(str::trim) {
+            if val.is_empty() {
+                continue;
+            }
+            let norm = val.replace('\\', "/");
+            if let Some((ref prev_raw, ref prev_norm)) = first_norm {
+                if *prev_norm != norm {
+                    return Some((prev_raw.clone(), val.to_string()));
+                }
+            } else {
+                first_norm = Some((val.to_string(), norm));
+            }
+        }
+    }
+    None
 }
 
 /// Recursively merges a patch JSON object into a target JSON value.

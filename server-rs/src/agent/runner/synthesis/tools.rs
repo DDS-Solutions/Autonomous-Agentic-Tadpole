@@ -63,10 +63,27 @@ impl AgentRunner {
                 .skills
                 .iter()
                 .any(|s| s == "patch_file" || s == "write_file" || s == "filesystem");
+        let has_codebase_read_via_fs = matches!(
+            tool_name,
+            "read_codebase_file"
+                | "list_file_symbols"
+                | "get_symbol_body"
+                | "search_mission_knowledge"
+        ) && ctx
+            .skills
+            .iter()
+            .any(|s| s == "read_file" || s == "get_symbol_context" || s == "filesystem");
+        let has_recruit_via_spawn = tool_name == "recruit_specialist"
+            && ctx
+                .skills
+                .iter()
+                .any(|s| s == "spawn_subagent" || s == "recruit");
         if !is_core_tool
             && !is_coordination_tool
             && !has_shell_skill
             && !has_patch_via_write
+            && !has_codebase_read_via_fs
+            && !has_recruit_via_spawn
             && !ctx.skills.iter().any(|s| s == tool_name)
         {
             return false;

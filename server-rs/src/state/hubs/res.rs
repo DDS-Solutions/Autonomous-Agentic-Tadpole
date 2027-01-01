@@ -31,6 +31,9 @@ use reqwest::Client;
 use sqlx::SqlitePool;
 use tokio::sync::OnceCell;
 
+/// Cached `LONG_TERM_MEMORY.md` snapshot keyed by `(mtime, byte_len, content)` for zero-cost hot reload.
+pub type CachedMemoryContext = (Option<std::time::SystemTime>, Option<u64>, String);
+
 /// Hub for heavy infrastructure resources and shared mission context.
 ///
 /// This hub manages thread-safe access to core engines and persistence layers.
@@ -63,9 +66,9 @@ pub struct ResourceHub {
     /// @state: Deferred
     pub identity_context: OnceCell<String>,
     /// Global long-term memory context loaded from `directives/LONG_TERM_MEMORY.md`.
-    /// Cached with file mtime validation so Agent 99 post-mission updates hot-reload automatically.
+    /// Cached with file `(mtime, len)` validation so Agent 99 post-mission updates hot-reload automatically.
     /// @state: Deferred
-    pub memory_context: RwLock<Option<(Option<std::time::SystemTime>, String)>>,
+    pub memory_context: RwLock<Option<CachedMemoryContext>>,
     /// High-performance vector storage engine for long-term RAG.
     /// @state: Deferred
     #[cfg(feature = "vector-memory")]
@@ -240,18 +243,20 @@ impl ResourceHub {
     }
 
     /// Lazily loads and returns the long-term memory context, automatically reloading
-    /// whenever `directives/LONG_TERM_MEMORY.md` changes on disk (mtime check).
+    /// whenever `directives/LONG_TERM_MEMORY.md` changes on disk (`mtime` or byte length check).
     pub async fn get_memory_context(&self) -> Result<String, crate::error::AppError> {
         let path = self.base_dir.join("directives/LONG_TERM_MEMORY.md");
-        let current_mtime = tokio::fs::metadata(&path)
-            .await
-            .ok()
-            .and_then(|meta| meta.modified().ok());
+        let meta = tokio::fs::metadata(&path).await.ok();
+        let current_mtime = meta.as_ref().and_then(|m| m.modified().ok());
+        let current_len = meta.as_ref().map(|m| m.len());
 
         {
             let guard = self.memory_context.read();
-            if let Some((cached_mtime, cached_content)) = guard.as_ref() {
-                if current_mtime.is_some() && *cached_mtime == current_mtime {
+            if let Some((cached_mtime, cached_len, cached_content)) = guard.as_ref() {
+                if current_mtime.is_some()
+                    && *cached_mtime == current_mtime
+                    && *cached_len == current_len
+                {
                     return Ok(cached_content.clone());
                 }
             } else {
@@ -264,7 +269,7 @@ impl ResourceHub {
             .map_err(crate::error::AppError::Io)?;
         {
             let mut guard = self.memory_context.write();
-            *guard = Some((current_mtime, memory.clone()));
+            *guard = Some((current_mtime, current_len, memory.clone()));
         }
         self.set_subsystem_status("Memory", SubsystemStatus::Ready);
         Ok(memory)

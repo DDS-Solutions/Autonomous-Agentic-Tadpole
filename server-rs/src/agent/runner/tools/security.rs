@@ -14,6 +14,7 @@ use crate::agent::runner::AgentRunner;
 // use crate::agent::constants::{AGENT_CEO, AGENT_COO, AGENT_ALPHA};
 use super::error::ToolExecutionError;
 
+#[derive(Debug)]
 pub struct ValidationResult {
     pub oversight_required: bool,
     pub oversight_reason: String,
@@ -36,6 +37,21 @@ impl SecurityManager for DefaultSecurityManager {
         let mut dual_control_required = false;
         let normalized_name = super::normalize_tool_name(&fc.name);
 
+        // 🛡️ [Parameter-Smuggling Defense] Reject ambiguous multi-alias path payloads fail-closed
+        if let Some((first_path, conflicting_path)) = super::has_conflicting_path_aliases(&fc.args) {
+            tracing::warn!(
+                "🛡️ [Security] Conflicting path aliases in tool '{}' by agent '{}': '{}' vs '{}'",
+                fc.name,
+                ctx.agent_id,
+                first_path,
+                conflicting_path
+            );
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Conflicting path parameter aliases detected in '{}' ('{}' vs '{}'). Supply a single canonical path.",
+                fc.name, first_path, conflicting_path
+            )));
+        }
+
         // 🛡️ [FR-11 Permission Firewall] Plane 2: SMB-Digital-Twin Boundary Enforcement
         if ctx.execution_plane == crate::agent::types::ExecutionPlane::SmbDigitalTwin {
             // 1. Prohibit host shell execution
@@ -47,20 +63,24 @@ impl SecurityManager for DefaultSecurityManager {
                 ));
             }
 
-            // 2. Prohibit mutating engine codebase (server-rs/, src/, execution/, directives/, .agent/)
+            // 2. Prohibit mutating engine codebase (normalized components block ./server-rs & traversal)
             if matches!(fc.name.as_str(), "write_file" | "write_to_file" | "patch_file" | "replace_file_content" | "edit_file" | "create_file" | "delete_file") {
-                let norm_path = extract_path_arg(&fc.args).unwrap_or("").replace('\\', "/");
-                let is_engine_codebase = norm_path.starts_with("server-rs")
-                    || norm_path.starts_with("src/")
-                    || norm_path.starts_with("src-tauri")
-                    || norm_path.starts_with("execution/")
-                    || norm_path.starts_with("directives/")
-                    || norm_path.starts_with(".agent/");
+                let raw_path = extract_path_arg(&fc.args).unwrap_or("");
+                let is_engine_codebase = match normalize_relative_components(raw_path) {
+                    None => !raw_path.is_empty(), // fail closed on absolute paths or `..` traversal
+                    Some(parts) => parts.first().is_some_and(|first| {
+                        let seg = first.to_ascii_lowercase();
+                        matches!(
+                            seg.as_str(),
+                            "server-rs" | "src" | "src-tauri" | "crates" | "execution" | "directives" | ".agent"
+                        )
+                    }),
+                };
 
                 if is_engine_codebase {
-                    tracing::warn!("🛡️ [FR-11] Agent '{}' in Plane 2 (SMB-Digital-Twin) attempted mutating engine codebase path '{}'", ctx.agent_id, norm_path);
+                    tracing::warn!("🛡️ [FR-11] Agent '{}' in Plane 2 (SMB-Digital-Twin) attempted mutating engine codebase path '{}'", ctx.agent_id, raw_path);
                     return Err(ToolExecutionError::SecurityBlocked(
-                        format!("FR-11 Permission Firewall: Plane 2 (SMB-Digital-Twin) agents are prohibited from modifying engine codebase at '{}'", norm_path)
+                        format!("FR-11 Permission Firewall: Plane 2 (SMB-Digital-Twin) agents are prohibited from modifying engine codebase at '{}'", raw_path)
                     ));
                 }
             }
@@ -393,16 +413,13 @@ fn is_safe_skill(name: &str, normalized_name: &str, runner: &AgentRunner) -> boo
 }
 
 fn extract_path_arg(args: &serde_json::Value) -> Option<&str> {
-    args.get("path")
-        .or_else(|| args.get("file_path"))
-        .or_else(|| args.get("filename"))
-        .or_else(|| args.get("file_name"))
-        .or_else(|| args.get("file"))
-        .or_else(|| args.get("target"))
-        .or_else(|| args.get("directory"))
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    super::extract_target_path(args).or_else(|| {
+        args.get("target")
+            .or_else(|| args.get("directory"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    })
 }
 
 fn normalize_relative_components(raw: &str) -> Option<Vec<String>> {

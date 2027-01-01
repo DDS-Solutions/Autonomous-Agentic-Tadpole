@@ -12,9 +12,30 @@
 //! - **Failure Path**: File not found (try `list_files` first), permission
 //!   denied, oversight rejection, or invalid relative path navigation.
 //! - **Trace Scope**: `server-rs::agent::runner::fs_tools`
-//use super::{AgentRunner, RunContext};
 use super::{AgentRunner, RunContext};
 use crate::agent::runner::tools::error::ToolExecutionError;
+
+/// RAII guard ensuring `ConflictManager` file write/patch leases are always released
+/// even on early return, error, or Tokio task cancellation.
+struct FileLeaseGuard<'a> {
+    conflict: &'a crate::security::conflict::ConflictManager,
+    path: std::path::PathBuf,
+}
+
+impl<'a> FileLeaseGuard<'a> {
+    fn new(
+        conflict: &'a crate::security::conflict::ConflictManager,
+        path: std::path::PathBuf,
+    ) -> Self {
+        Self { conflict, path }
+    }
+}
+
+impl Drop for FileLeaseGuard<'_> {
+    fn drop(&mut self) {
+        self.conflict.release_lease(&self.path);
+    }
+}
 
 /// Parses an optional 1-indexed line number argument from JSON (accepts integer or numeric string).
 pub(crate) fn parse_line_arg(args: &serde_json::Value, key: &str) -> Option<usize> {
@@ -111,19 +132,18 @@ impl AgentRunner {
         fc: &crate::agent::types::ToolCall,
         _usage: &mut Option<crate::agent::types::TokenUsage>,
     ) -> Result<String, ToolExecutionError> {
-        let filename = fc
-            .args
-            .get("filename")
-            .or_else(|| fc.args.get("file_name"))
-            .or_else(|| fc.args.get("file"))
-            .or_else(|| fc.args.get("path"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let filename = crate::agent::runner::tools::extract_target_path(&fc.args).unwrap_or("");
         let start_line = parse_line_arg(&fc.args, "start_line");
         let end_line = parse_line_arg(&fc.args, "end_line");
 
         if filename.is_empty() {
             return Ok("(READ FAILED: The 'filename' parameter was missing or empty. You MUST specify a valid filename.)".to_string());
+        }
+        if crate::utils::security::is_prohibited_secret_path(filename) {
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Access to sensitive secret/credential file '{}' is prohibited.",
+                filename
+            )));
         }
         tracing::info!(
             "📖 [Workspace] Agent {} reading file: {} (lines: {:?}..{:?})",
@@ -165,14 +185,19 @@ impl AgentRunner {
                 Ok(format!("(FILE CONTENT OF {}):\n\n{}", final_filename, formatted))
             }
             Err(e) => {
-                // 🌉 Codebase & Overflow Fallback Bridge: Check if candidate exists in project repository root
-                // (including `.tmp/tool_overflow/*.txt` offloaded tool outputs).
+                // 🌉 Codebase & Overflow Fallback Bridge: Validate candidate against `base_dir`
+                // BEFORE probing disk to prevent absolute-path existence oracles.
                 let root = &self.state.base_dir;
-                let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-                let is_in_repo = root.join(&final_filename).is_file()
-                    || root.join(format!("server-rs/{}", final_filename)).is_file()
-                    || cwd.join(&final_filename).is_file()
-                    || cwd.join(format!("server-rs/{}", final_filename)).is_file();
+                let direct_repo_ok = crate::utils::security::validate_path(root, &final_filename)
+                    .map(|p| p.as_path().is_file())
+                    .unwrap_or(false);
+                let server_repo_ok = crate::utils::security::validate_path(
+                    root,
+                    &format!("server-rs/{}", final_filename.trim_start_matches(['/', '\\'])),
+                )
+                .map(|p| p.as_path().is_file())
+                .unwrap_or(false);
+                let is_in_repo = direct_repo_ok || server_repo_ok;
 
                 if is_in_repo {
                     tracing::info!(
@@ -210,14 +235,7 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
     ) -> Result<String, ToolExecutionError> {
-        let filename = fc
-            .args
-            .get("filename")
-            .or_else(|| fc.args.get("file_name"))
-            .or_else(|| fc.args.get("file"))
-            .or_else(|| fc.args.get("path"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let filename = crate::agent::runner::tools::extract_target_path(&fc.args).unwrap_or("");
         let target = fc.args.get("target").and_then(|v| v.as_str()).unwrap_or("");
         let replacement = fc
             .args
@@ -239,6 +257,12 @@ impl AgentRunner {
                 "patch_file requires a non-empty 'filename' (or 'path') parameter.".to_string(),
             ));
         }
+        if crate::utils::security::is_prohibited_secret_path(filename) {
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Mutating sensitive secret/credential file '{}' is prohibited.",
+                filename
+            )));
+        }
         if target.is_empty() {
             return Err(ToolExecutionError::Validation(
                 "patch_file requires a non-empty 'target' snippet to replace.".to_string(),
@@ -252,12 +276,16 @@ impl AgentRunner {
             replace_all
         );
 
-        let path_buf = std::path::PathBuf::from(filename);
+        let adapter = &ctx.fs_adapter;
+        let lease_key = adapter
+            .get_safe_path(filename)
+            .await
+            .unwrap_or_else(|_| ctx.workspace_root.join(filename));
         if let Err(e) = self
             .state
             .security
             .conflict
-            .acquire_lease(path_buf.clone(), ctx.agent_id.clone())
+            .acquire_lease(lease_key.clone(), ctx.agent_id.clone())
         {
             let _ = self
                 .emit_structured_escalation(
@@ -272,12 +300,11 @@ impl AgentRunner {
                 .await;
             return Ok(format!("(PATCH FAILED: Concurrent file conflict - {})", e));
         }
+        let _lease_guard = FileLeaseGuard::new(&self.state.security.conflict, lease_key);
 
-        let adapter = &ctx.fs_adapter;
         let existing = match adapter.read_file(filename).await {
             Ok(c) => c,
             Err(e) => {
-                self.state.security.conflict.release_lease(&path_buf);
                 return Err(ToolExecutionError::Validation(format!(
                     "Cannot patch '{}': {}. Read or create the file first.",
                     filename, e
@@ -285,28 +312,76 @@ impl AgentRunner {
             }
         };
 
-        let match_offsets: Vec<usize> = existing.match_indices(target).map(|(idx, _)| idx).collect();
-        if match_offsets.is_empty() {
-            self.state.security.conflict.release_lease(&path_buf);
-            return Err(ToolExecutionError::Validation(format!(
-                "Target snippet not found in '{}'. Call read_file(filename='{}', start_line=..., end_line=...) and copy the exact lines including indentation.",
-                filename, filename
-            )));
-        }
-        if match_offsets.len() > 1 && !replace_all {
-            let line_nums: Vec<String> = match_offsets
-                .iter()
-                .take(8)
-                .map(|&off| (existing[..off].bytes().filter(|&b| b == b'\n').count() + 1).to_string())
+        // Match exact bytes first; if missed across CRLF/LF boundary (common on Windows repos where
+        // read_file strips `\r` via `.lines()`), normalize to LF for matching and restore `\r\n` on write.
+        let uses_crlf = existing.contains("\r\n");
+        let exact_offsets: Vec<usize> = existing.match_indices(target).map(|(idx, _)| idx).collect();
+        let (updated, replaced_count) = if !exact_offsets.is_empty() {
+            if exact_offsets.len() > 1 && !replace_all {
+                let line_nums: Vec<String> = exact_offsets
+                    .iter()
+                    .take(8)
+                    .map(|&off| {
+                        (existing[..off].bytes().filter(|&b| b == b'\n').count() + 1).to_string()
+                    })
+                    .collect();
+                return Err(ToolExecutionError::Validation(format!(
+                    "Target snippet matched {} times in '{}' (starting at lines {}). Include more surrounding lines to make target unique, or pass replace_all=true.",
+                    exact_offsets.len(),
+                    filename,
+                    line_nums.join(", ")
+                )));
+            }
+            let out = if replace_all {
+                existing.replace(target, replacement)
+            } else {
+                existing.replacen(target, replacement, 1)
+            };
+            let count = if replace_all { exact_offsets.len() } else { 1 };
+            (out, count)
+        } else {
+            let norm_existing = existing.replace("\r\n", "\n");
+            let norm_target = target.replace("\r\n", "\n");
+            let norm_offsets: Vec<usize> = norm_existing
+                .match_indices(&norm_target)
+                .map(|(idx, _)| idx)
                 .collect();
-            self.state.security.conflict.release_lease(&path_buf);
-            return Err(ToolExecutionError::Validation(format!(
-                "Target snippet matched {} times in '{}' (starting at lines {}). Include more surrounding lines to make target unique, or pass replace_all=true.",
-                match_offsets.len(),
-                filename,
-                line_nums.join(", ")
-            )));
-        }
+            if norm_offsets.is_empty() {
+                return Err(ToolExecutionError::Validation(format!(
+                    "Target snippet not found in '{}'. Call read_file(filename='{}', start_line=..., end_line=...) and copy the exact lines including indentation.",
+                    filename, filename
+                )));
+            }
+            if norm_offsets.len() > 1 && !replace_all {
+                let line_nums: Vec<String> = norm_offsets
+                    .iter()
+                    .take(8)
+                    .map(|&off| {
+                        (norm_existing[..off].bytes().filter(|&b| b == b'\n').count() + 1)
+                            .to_string()
+                    })
+                    .collect();
+                return Err(ToolExecutionError::Validation(format!(
+                    "Target snippet matched {} times in '{}' (starting at lines {}). Include more surrounding lines to make target unique, or pass replace_all=true.",
+                    norm_offsets.len(),
+                    filename,
+                    line_nums.join(", ")
+                )));
+            }
+            let norm_replacement = replacement.replace("\r\n", "\n");
+            let patched_lf = if replace_all {
+                norm_existing.replace(&norm_target, &norm_replacement)
+            } else {
+                norm_existing.replacen(&norm_target, &norm_replacement, 1)
+            };
+            let final_text = if uses_crlf {
+                patched_lf.replace('\n', "\r\n")
+            } else {
+                patched_lf
+            };
+            let count = if replace_all { norm_offsets.len() } else { 1 };
+            (final_text, count)
+        };
 
         if let Ok(safe_target) = adapter.get_safe_path(filename).await {
             if let Err(e) = crate::services::cas::capture_pre_mutation(
@@ -323,16 +398,9 @@ impl AgentRunner {
         }
 
         let old_lines = existing.lines().count();
-        let updated = if replace_all {
-            existing.replace(target, replacement)
-        } else {
-            existing.replacen(target, replacement, 1)
-        };
         let new_lines = updated.lines().count();
-        let replaced_count = if replace_all { match_offsets.len() } else { 1 };
-
         let write_res = adapter.write_file(filename, &updated).await;
-        self.state.security.conflict.release_lease(&path_buf);
+        drop(_lease_guard);
 
         match write_res {
             Ok(_) => {
@@ -369,17 +437,16 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
     ) -> Result<String, ToolExecutionError> {
-        let filename = fc
-            .args
-            .get("filename")
-            .or_else(|| fc.args.get("file_name"))
-            .or_else(|| fc.args.get("file"))
-            .or_else(|| fc.args.get("path"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let filename = crate::agent::runner::tools::extract_target_path(&fc.args).unwrap_or("");
 
         if filename.is_empty() {
             return Ok("(WRITE FAILED: The 'filename' parameter was missing or empty. You MUST specify a valid filename.)".to_string());
+        }
+        if crate::utils::security::is_prohibited_secret_path(filename) {
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Writing sensitive secret/credential file '{}' is prohibited.",
+                filename
+            )));
         }
         let content = fc
             .args
@@ -393,8 +460,17 @@ impl AgentRunner {
             filename
         );
 
-        let path_buf = std::path::PathBuf::from(filename);
-        if let Err(e) = self.state.security.conflict.acquire_lease(path_buf.clone(), ctx.agent_id.clone()) {
+        let adapter = &ctx.fs_adapter;
+        let lease_key = adapter
+            .get_safe_path(filename)
+            .await
+            .unwrap_or_else(|_| ctx.workspace_root.join(filename));
+        if let Err(e) = self
+            .state
+            .security
+            .conflict
+            .acquire_lease(lease_key.clone(), ctx.agent_id.clone())
+        {
             let _ = self
                 .emit_structured_escalation(
                     ctx,
@@ -408,8 +484,8 @@ impl AgentRunner {
                 .await;
             return Ok(format!("(WRITE FAILED: Concurrent file conflict - {})", e));
         }
+        let _lease_guard = FileLeaseGuard::new(&self.state.security.conflict, lease_key);
 
-        let adapter = &ctx.fs_adapter;
         if let Ok(safe_target) = adapter.get_safe_path(filename).await {
             if let Err(e) = crate::services::cas::capture_pre_mutation(
                 &self.state.resources.pool,
@@ -428,7 +504,7 @@ impl AgentRunner {
             }
         }
         let write_res = adapter.write_file(filename, content).await;
-        self.state.security.conflict.release_lease(&path_buf);
+        drop(_lease_guard);
 
         match write_res {
             Ok(_) => {
@@ -715,86 +791,98 @@ impl AgentRunner {
         const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
         const MAX_OUTPUT_BYTES: usize = 16_000;
 
-        let mut results: Vec<String> = Vec::new();
-        let mut total_matches = 0usize;
-        let mut total_bytes = 0usize;
-        let mut truncated = false;
+        // Offload synchronous WalkDir + file reads onto a blocking thread so Tokio worker threads never stall
+        let (results, total_matches, truncated) = tokio::task::spawn_blocking(move || {
+            let mut results: Vec<String> = Vec::new();
+            let mut total_matches = 0usize;
+            let mut total_bytes = 0usize;
+            let mut truncated = false;
 
-        let walker = walkdir::WalkDir::new(&search_root)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|entry| {
-                if entry.depth() == 0 {
-                    return true;
+            let walker = walkdir::WalkDir::new(&search_root)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|entry| {
+                    if entry.depth() == 0 {
+                        return true;
+                    }
+                    if entry.file_type().is_dir() {
+                        let name = entry.file_name().to_string_lossy();
+                        return !SKIP_DIRS.iter().any(|s| *s == name.as_ref());
+                    }
+                    true
+                });
+
+            for entry in walker.flatten() {
+                if !entry.file_type().is_file() {
+                    continue;
                 }
-                if entry.file_type().is_dir() {
-                    let name = entry.file_name().to_string_lossy();
-                    return !SKIP_DIRS.iter().any(|s| *s == name.as_ref());
+                let path = entry.path();
+                let rel_display = path
+                    .strip_prefix(&display_base)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+
+                if crate::utils::security::is_prohibited_secret_path(&rel_display) {
+                    continue;
                 }
-                true
-            });
 
-        for entry in walker.flatten() {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let path = entry.path();
-            let rel_display = path
-                .strip_prefix(&display_base)
-                .unwrap_or(path)
-                .to_string_lossy()
-                .replace('\\', "/");
+                let ext_ok = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| TEXT_EXTS.contains(&e.to_lowercase().as_str()))
+                    .unwrap_or(false);
+                if !ext_ok {
+                    continue;
+                }
 
-            if crate::agent::runner::mission_tools::is_prohibited_secret_path(&rel_display) {
-                continue;
-            }
+                let Ok(meta) = entry.metadata() else { continue };
+                if meta.len() > MAX_FILE_BYTES {
+                    continue;
+                }
 
-            let ext_ok = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| TEXT_EXTS.contains(&e.to_lowercase().as_str()))
-                .unwrap_or(false);
-            if !ext_ok {
-                continue;
-            }
+                let Ok(content) = std::fs::read_to_string(path) else {
+                    continue;
+                };
 
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.len() > MAX_FILE_BYTES {
-                continue;
-            }
+                let mut file_hits = Vec::new();
+                for (idx, line) in content.lines().enumerate() {
+                    if matcher.is_match(line) {
+                        let trimmed = line.trim();
+                        let snippet = if trimmed.len() > 220 {
+                            format!("{}...", &trimmed[..trimmed.floor_char_boundary(220)])
+                        } else {
+                            trimmed.to_string()
+                        };
+                        file_hits.push(format!("{}: {}", idx + 1, snippet));
+                        total_matches += 1;
+                        if total_matches >= MAX_TOTAL_MATCHES {
+                            truncated = true;
+                            break;
+                        }
+                    }
+                }
 
-            let Ok(content) = tokio::fs::read_to_string(path).await else {
-                continue;
-            };
-
-            let mut file_hits = Vec::new();
-            for (idx, line) in content.lines().enumerate() {
-                if matcher.is_match(line) {
-                    let trimmed = line.trim();
-                    let snippet = if trimmed.len() > 220 {
-                        format!("{}...", &trimmed[..trimmed.floor_char_boundary(220)])
-                    } else {
-                        trimmed.to_string()
-                    };
-                    file_hits.push(format!("{}: {}", idx + 1, snippet));
-                    total_matches += 1;
-                    if total_matches >= MAX_TOTAL_MATCHES {
+                if !file_hits.is_empty() {
+                    let block = format!("--- {} ---\n{}", rel_display, file_hits.join("\n"));
+                    total_bytes += block.len();
+                    results.push(block);
+                    if results.len() >= MAX_FILES_REPORTED
+                        || total_bytes >= MAX_OUTPUT_BYTES
+                        || truncated
+                    {
                         truncated = true;
                         break;
                     }
                 }
             }
 
-            if !file_hits.is_empty() {
-                let block = format!("--- {} ---\n{}", rel_display, file_hits.join("\n"));
-                total_bytes += block.len();
-                results.push(block);
-                if results.len() >= MAX_FILES_REPORTED || total_bytes >= MAX_OUTPUT_BYTES || truncated {
-                    truncated = true;
-                    break;
-                }
-            }
-        }
+            (results, total_matches, truncated)
+        })
+        .await
+        .map_err(|e| {
+            ToolExecutionError::ExecutionFailed(format!("grep_search worker panicked: {}", e))
+        })?;
 
         if results.is_empty() {
             Ok(format!("(No matches found for '{}' in {})", query, dir))
