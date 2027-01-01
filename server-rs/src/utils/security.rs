@@ -23,12 +23,6 @@ use std::path::{Path, PathBuf};
 pub struct SafePath(PathBuf);
 
 impl SafePath {
-    /// Internal: Creates a SafePath from a trusted source.
-    #[allow(dead_code)]
-    pub(crate) fn from_trusted(p: PathBuf) -> Self {
-        Self(p)
-    }
-
     /// Public: Validates a path relative to a base directory.
     #[allow(dead_code)]
     pub fn validate(base: &Path, user_path: &str) -> Result<Self, AppError> {
@@ -42,14 +36,6 @@ impl SafePath {
     #[allow(dead_code)]
     pub fn to_path_buf(&self) -> PathBuf {
         self.0.clone()
-    }
-
-    /// Sanitizes a path string for use in breadcrumbs to prevent traversal injection.
-    #[allow(dead_code)]
-    pub fn sanitize_breadcrumb(path: &str) -> String {
-        path.chars()
-            .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || *c == '.' || *c == '/' || *c == '\\')
-            .collect()
     }
 }
 

@@ -261,7 +261,6 @@ impl BudgetGuard {
     }
 
     /// Fetches all registered agent quotas, including in-memory buffered usage.
-    #[allow(dead_code)]
     pub async fn get_all_quotas(&self) -> Result<Vec<Quota>> {
         let rows = sqlx::query(
             "SELECT id, entity_id, budget_usd, used_usd, reset_period, last_reset_at, next_reset_at FROM agent_quotas ORDER BY entity_id ASC LIMIT 1000",
@@ -329,7 +328,6 @@ impl BudgetGuard {
     }
 
     /// Updates an entity's quota (inserting the row if it does not yet exist).
-    #[allow(dead_code)]
     #[tracing::instrument(skip(self), fields(entity_id = %entity_id, budget = budget_usd), name = "security::budget_update")]
     pub async fn update_quota(
         &self,
@@ -385,7 +383,6 @@ impl BudgetGuard {
     }
 
     /// Updates a mission's quota.
-    #[allow(dead_code)]
     pub async fn update_mission_quota(
         &self,
         cluster_id: &str,

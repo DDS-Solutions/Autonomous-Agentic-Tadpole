@@ -799,7 +799,6 @@ impl AppState {
     }
 
     /// ### 🏁 Boot: Notify Boot Complete (notify_boot_complete)
-    #[allow(dead_code)]
     pub fn notify_boot_complete(&self) {
         let _ = self.boot_gate.0.send(true);
         tracing::info!("🏁 [Engine] Boot sequence complete. System is MISSION-READY.");
