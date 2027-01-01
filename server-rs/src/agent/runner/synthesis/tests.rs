@@ -466,6 +466,50 @@ mod suite {
         assert!(fenced.contains("<<<END_UNTRUSTED_EXTERNAL_DATA>>>"));
         assert!(fenced.contains("Malicious injection attempt"));
     }
+
+    #[tokio::test]
+    async fn test_local_gemma4_gets_full_prompt_tool_directory_and_compact_repo_map() {
+        let state = Arc::new(AppState::new_minimal_mock().await);
+        let runner = AgentRunner::new(state);
+        let mut ctx = RunContext {
+            agent_id: "specialist-local".to_string(),
+            skills: vec![
+                "read_file".to_string(),
+                "write_file".to_string(),
+                "grep_search".to_string(),
+                "execute_shell".to_string(),
+            ],
+            ..Default::default()
+        };
+        ctx.model_config.provider = crate::agent::types::ModelProvider::Ollama;
+        ctx.model_config.model_id = "gemma4:e4b".to_string();
+        ctx.model_config.context_window = Some(32_768);
+
+        // Wire-level native tools stay suppressed for Gemma, while prompt tools remain populated.
+        let wire_tools = runner.build_tools(&ctx).await;
+        assert!(wire_tools.function_declarations.is_empty());
+
+        let prompt_tools = runner.build_prompt_tools(&ctx).await;
+        assert!(prompt_tools.function_declarations.iter().any(|t| t.name == "read_file"));
+        assert!(prompt_tools.function_declarations.iter().any(|t| t.name == "grep_search"));
+        assert!(prompt_tools.function_declarations.iter().any(|t| t.name == "execute_shell"));
+
+        let prompt = runner.build_system_prompt(&ctx, "Audit the repository structure").await;
+        assert!(!prompt.contains("No tools are currently authorized"));
+        assert!(prompt.contains("Tool Name: read_file"));
+        assert!(prompt.contains("\"final_report\""));
+        assert!(!prompt.contains("\"output\": \"Audit successfully completed"));
+
+        // Local Ollama models retain a compact repo map rather than unconditional empty stub.
+        let (pruned_map, _) = runner.prune_context(
+            &ctx,
+            "Identity",
+            "Memory",
+            "src/App.tsx -> Dashboard\nserver-rs/src/router.rs -> /v1",
+            "Swarm context",
+        );
+        assert!(pruned_map.contains("server-rs/src/router.rs"));
+    }
 }
 
 // Metadata: [synthesis_tests]

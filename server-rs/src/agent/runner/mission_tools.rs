@@ -16,6 +16,8 @@ mod codebase;
 mod lifecycle;
 mod peer_vault;
 
+pub(crate) use codebase::is_prohibited_secret_path;
+
 use super::{AgentRunner, RunContext};
 use crate::agent::runner::tools::error::ToolExecutionError;
 use crate::error::AppError;

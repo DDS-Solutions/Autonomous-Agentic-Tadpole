@@ -47,7 +47,7 @@ impl Dispatcher {
         
         // 2. Filesystem Tools
         let fs_handler = Arc::new(FsHandler);
-        let fs_tools = &["read_file", "write_file", "list_files", "delete_file", "grep_search", "archive_to_vault"];
+        let fs_tools = &["read_file", "write_file", "patch_file", "list_files", "delete_file", "grep_search", "archive_to_vault"];
 
         // 3. Swarm Tools
         let swarm_handler = Arc::new(SwarmHandler);
@@ -159,6 +159,7 @@ impl CategoricalHandler for FsHandler {
         match name {
             "read_file" | "get_file_contents" => runner.handle_read_file(&run_ctx, &fc, usage).await,
             "write_file" => runner.handle_write_file(&run_ctx, &fc).await,
+            "patch_file" => runner.handle_patch_file(&run_ctx, &fc).await,
             "list_files" => runner.handle_list_files(&run_ctx, &fc, usage).await,
             "delete_file" => runner.handle_delete_file(&run_ctx, &fc).await,
             "grep_search" => runner.handle_grep_search(&run_ctx, &fc, usage).await,

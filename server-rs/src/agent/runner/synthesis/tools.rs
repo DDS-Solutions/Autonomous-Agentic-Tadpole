@@ -12,17 +12,24 @@
 use super::super::{AgentRunner, RunContext};
 use crate::agent::types::{FunctionDeclaration, ToolDefinition};
 
-/// Fail-closed allow-list of read-only tools permitted in Safe Mode.
+/// Fail-closed allow-list of read-only tools permitted in Safe / Plan / Observe Mode.
 pub const SAFE_MODE_ALLOWED_TOOLS: &[&str] = &[
     "read_file",
+    "read_codebase_file",
     "list_files",
     "grep_search",
+    "list_file_symbols",
+    "get_symbol_body",
+    "get_symbol_context",
+    "get_impacted_tests",
+    "search_mission_knowledge",
+    "search_global_vault",
     "get_current_time",
-    "inspect_health",
+    "get_agent_metrics",
+    "query_financial_logs",
     "set_confidence",
-    "list_graph",
-    "get_symbol",
     "blackboard_read",
+    "complete_mission",
 ];
 
 impl AgentRunner {
@@ -46,13 +53,21 @@ impl AgentRunner {
             || tool_name == "issue_alpha_directive"
             || tool_name == "set_confidence";
         let is_coordination_tool = matches!(tool_name, "blackboard_read" | "blackboard_write");
-        if !is_core_tool && !is_coordination_tool && !ctx.skills.iter().any(|s| s == tool_name) {
-            return false;
-        }
-
-        // Specialized Skill Checks
-        if tool_name == "execute_shell"
-            && !ctx.skills.iter().any(|s| s == "shell" || s == "terminal")
+        let has_shell_skill = tool_name == "execute_shell"
+            && ctx
+                .skills
+                .iter()
+                .any(|s| s == "execute_shell" || s == "shell" || s == "terminal");
+        let has_patch_via_write = tool_name == "patch_file"
+            && ctx
+                .skills
+                .iter()
+                .any(|s| s == "patch_file" || s == "write_file" || s == "filesystem");
+        if !is_core_tool
+            && !is_coordination_tool
+            && !has_shell_skill
+            && !has_patch_via_write
+            && !ctx.skills.iter().any(|s| s == tool_name)
         {
             return false;
         }
@@ -72,7 +87,7 @@ impl AgentRunner {
         // Filesystem Capability Check
         if matches!(
             tool_name,
-            "read_file" | "write_file" | "list_files" | "delete_file"
+            "read_file" | "write_file" | "patch_file" | "list_files" | "delete_file"
         ) && !self.has_file_system_capability(ctx)
         {
             return false;
@@ -81,12 +96,12 @@ impl AgentRunner {
         true
     }
 
-    /// Dynamically manifests tool definitions for the LLM provider.
-    ///
-    /// Manifests the agent's toolbelt, enforcing hierarchy-based access control,
-    /// dynamic skills, and MCP tools with strict parameter isolation and zero cross-agent cache leaks.
-    pub(crate) async fn build_tools(&self, ctx: &RunContext) -> ToolDefinition {
-        if !ctx.execution_mode.allows_tools() || !ctx.model_config.supports_native_tools() {
+    /// Manifests ALL authorized tool definitions for prompt directory rendering (`{{tool_directory}}`),
+    /// independent of whether the provider supports wire-level native tool calling.
+    /// This guarantees local models (`gemma4:e4b`, `phi3`, etc.) using XML `<invoke_tool>` syntax
+    /// always see their full authorized tool schemas instead of an empty directory.
+    pub(crate) async fn build_prompt_tools(&self, ctx: &RunContext) -> ToolDefinition {
+        if !ctx.execution_mode.allows_tools() {
             return ToolDefinition {
                 function_declarations: vec![],
             };
@@ -196,12 +211,26 @@ impl AgentRunner {
         }
     }
 
+    /// Dynamically manifests wire-level tool definitions for LLM providers that support native tool calling.
+    ///
+    /// For models where `supports_native_tools() == false` (e.g. `gemma4`, `phi3`), returns empty
+    /// wire declarations while `build_prompt_tools` still renders the full `{{tool_directory}}` prompt.
+    pub(crate) async fn build_tools(&self, ctx: &RunContext) -> ToolDefinition {
+        if !ctx.execution_mode.allows_tools() || !ctx.model_config.supports_native_tools() {
+            return ToolDefinition {
+                function_declarations: vec![],
+            };
+        }
+        self.build_prompt_tools(ctx).await
+    }
+
     /// Central check for filesystem interaction permissions.
     pub(crate) fn has_file_system_capability(&self, ctx: &RunContext) -> bool {
         ctx.skills.iter().any(|s| {
             s == "filesystem"
                 || s == "read_file"
                 || s == "write_file"
+                || s == "patch_file"
                 || s == "list_files"
                 || s == "delete_file"
         })
@@ -227,10 +256,10 @@ impl AgentRunner {
     }
 
     /// Generates a human-readable text directory of all available and allowed tools
-    /// with 1:1 parity with the dynamically synthesized manifest.
+    /// with 1:1 parity with the dynamically synthesized prompt manifest.
     #[allow(dead_code)]
     pub(crate) async fn generate_tool_directory_display(&self, ctx: &RunContext) -> String {
-        let tools = self.build_tools(ctx).await;
+        let tools = self.build_prompt_tools(ctx).await;
         Self::format_tool_directory_display(&tools.function_declarations)
     }
 }

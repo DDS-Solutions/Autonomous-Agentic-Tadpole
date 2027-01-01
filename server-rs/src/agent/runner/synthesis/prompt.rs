@@ -86,7 +86,7 @@ impl AgentRunner {
             mission_ctx_res,
             (_repo_summary, repo_map_text),
         ) = tokio::join!(
-            self.build_tools(ctx),
+            self.build_prompt_tools(ctx),
             self.fetch_external_context(ctx, prompt_budget),
             self.gather_global_intelligence(ctx, payload_message),
             self.fetch_identity(),
@@ -405,10 +405,21 @@ impl AgentRunner {
         let budget_limit = self.compute_prompt_token_budget(ctx);
         let safe_limit = (budget_limit as f32 * 0.85) as usize;
 
-        let mut pruned_repo_map = if ctx.model_config.provider
-            == crate::agent::types::ModelProvider::Ollama
-        {
-            "⚠️ Repo Map pruned to optimize local model performance. Use 'list_files' for discovery.".to_string()
+        // Preserve a compact, token-budgeted Repo Map for local models (Ollama/Local)
+        // instead of discarding orientation completely; only prune further if total context exceeds safe_limit.
+        let mut pruned_repo_map = if matches!(
+            ctx.model_config.provider,
+            crate::agent::types::ModelProvider::Ollama | crate::agent::types::ModelProvider::Local
+        ) {
+            let local_map_char_budget = (safe_limit / 4).clamp(400, 1200) * 4;
+            if repo_map.len() > local_map_char_budget {
+                format!(
+                    "{}\n... [Repo Map compacted for local model; use 'list_files' or 'grep_search' for deeper discovery]",
+                    self.safe_truncate(repo_map, local_map_char_budget)
+                )
+            } else {
+                repo_map.to_string()
+            }
         } else {
             repo_map.to_string()
         };
@@ -576,7 +587,19 @@ impl AgentRunner {
             <invoke_tool>{\n\
               \"name\": \"read_file\",\n\
               \"arguments\": {\n\
-                \"path\": \"execution/db_health_check.py\"\n\
+                \"filename\": \"execution/db_health_check.py\",\n\
+                \"start_line\": 1,\n\
+                \"end_line\": 120\n\
+              }\n\
+            }</invoke_tool>\n\
+            \n\
+            For surgical edits to existing files, prefer 'patch_file' over overwriting the entire file:\n\
+            <invoke_tool>{\n\
+              \"name\": \"patch_file\",\n\
+              \"arguments\": {\n\
+                \"filename\": \"src/example.rs\",\n\
+                \"target\": \"exact existing snippet\",\n\
+                \"replacement\": \"updated snippet\"\n\
               }\n\
             }</invoke_tool>\n\
             \n\
@@ -584,15 +607,16 @@ impl AgentRunner {
             <invoke_tool>{\n\
               \"name\": \"complete_mission\",\n\
               \"arguments\": {\n\
-                \"output\": \"Audit successfully completed...\"\n\
+                \"final_report\": \"Audit successfully completed...\"\n\
               }\n\
             }</invoke_tool>\n\
             \n\
             CRITICAL RULES:\n\
             1. You MUST call tools to gather facts or modify files. Narrative planning without tool calls is MISSION FAILURE.\n\
             2. Never write raw JSON tool calls outside of the <invoke_tool>...</invoke_tool> XML tags.\n\
-            3. Always supply all required parameters within the JSON 'arguments' object.\n\
-            4. If you have finished, call 'complete_mission' with the final results.\n");
+            3. Always supply all required parameters within the JSON 'arguments' object matching the Tool Directory above.\n\
+            4. Use start_line/end_line on read_file / read_codebase_file when inspecting large files or .tmp/tool_overflow/ dumps.\n\
+            5. When finished, call 'complete_mission' with 'final_report' (and 'artifact_paths' if you modified files).\n");
         }
 
         (

@@ -287,9 +287,14 @@ impl AgentRunner {
         let mut base_skills = vec![
             "fetch_url".to_string(),
             "read_file".to_string(),
+            "read_codebase_file".to_string(),
             "list_files".to_string(),
-            "get_file_contents".to_string(),
             "grep_search".to_string(),
+            "list_file_symbols".to_string(),
+            "get_symbol_body".to_string(),
+            "get_symbol_context".to_string(),
+            "get_impacted_tests".to_string(),
+            "search_mission_knowledge".to_string(),
             "get_agent_metrics".to_string(),
             "complete_mission".to_string(),
         ];

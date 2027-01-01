@@ -28,6 +28,8 @@ pub(crate) struct OpenAIMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -157,6 +159,7 @@ impl OpenAIProvider {
             req_messages.push(OpenAIMessage {
                 role: "system".to_string(),
                 content: Some(system_prompt.to_string()),
+                tool_call_id: None,
             });
         } else if has_vectors {
             tracing::info!("🧠 [OBLITERATUS] Steering vectors active. Stripping bulky system prompt.");
@@ -172,12 +175,14 @@ impl OpenAIProvider {
                     req_messages.push(OpenAIMessage {
                         role: "system".to_string(),
                         content: Some(content.clone()),
+                        tool_call_id: None,
                     });
                 }
                 ChatMessage::User { content, .. } => {
                     req_messages.push(OpenAIMessage {
                         role: "user".to_string(),
                         content: Some(content.clone()),
+                        tool_call_id: None,
                     });
                 }
                 ChatMessage::Assistant { content, .. } => {
@@ -189,6 +194,7 @@ impl OpenAIProvider {
                     req_messages.push(OpenAIMessage {
                         role: "assistant".to_string(),
                         content: Some(effective_content),
+                        tool_call_id: None,
                     });
                 }
                 ChatMessage::Tool { tool_call_id, name, content } => {
@@ -204,11 +210,13 @@ impl OpenAIProvider {
                         req_messages.push(OpenAIMessage {
                             role: "user".to_string(),
                             content: Some(obs_text),
+                            tool_call_id: None,
                         });
                     } else {
                         req_messages.push(OpenAIMessage {
                             role: "tool".to_string(),
                             content: Some(content.clone()),
+                            tool_call_id: Some(tool_call_id.clone()),
                         });
                     }
                 }
@@ -220,10 +228,12 @@ impl OpenAIProvider {
             req_messages.push(OpenAIMessage {
                 role: "assistant".to_string(),
                 content: Some(r.to_string()),
+                tool_call_id: None,
             });
             req_messages.push(OpenAIMessage {
                 role: "user".to_string(),
                 content: Some("CRITICAL ERROR: Your previous tool call was malformed. Please fix the JSON syntax and try again. Ensure all arguments are inside the brackets and there are no stray characters.".to_string()),
+                tool_call_id: None,
             });
         }
 
@@ -333,41 +343,81 @@ impl OpenAIProvider {
             },
         };
 
-        let mut request = self
-            .client
-            .post(&url)
-            .header(header::AUTHORIZATION, format!("Bearer {}", self.api_key.trim()))
-            .json(&request_body);
-
-        // ### 🛡️ Sector Defense: Extended Timeout for Local Models
-        // Local models (Ollama/Mercury) can be slow on consumer hardware during heavy inference. 
-        // We extend the timeout to 300s to prevent premature mission failure.
-        // If memory pressure is high (>92%), we extend further to 600s to allow for swapping.
-        if url.contains("127.0.0.1") || url.contains("localhost") {
-            let timeout_secs = if let Some(stats) = self.config.extra_parameters.as_ref().and_then(|p| p.get("memory_pressure")).and_then(|v| v.as_f64()) {
+        let local_timeout = if url.contains("127.0.0.1") || url.contains("localhost") {
+            let timeout_secs = if let Some(stats) = self
+                .config
+                .extra_parameters
+                .as_ref()
+                .and_then(|p| p.get("memory_pressure"))
+                .and_then(|v| v.as_f64())
+            {
                 if stats >= 0.92 { 600 } else { 300 }
             } else {
                 300
             };
-            request = request.timeout(std::time::Duration::from_secs(timeout_secs));
-        }
+            Some(std::time::Duration::from_secs(timeout_secs))
+        } else {
+            None
+        };
 
-        let res_result = request.send().await;
-        if let Err(ref e) = res_result {
-            tracing::error!("🚨 [CRITICAL DEBUG] Reqwest send failed! Error: {:?}", e);
-            if e.is_builder() {
-                tracing::error!("🚨 [CRITICAL DEBUG] It is a BUILDER error! URL: {}, Body: {}", url, serde_json::to_string(&request_body).unwrap_or_else(|_| "Failed to serialize body for debug".to_string()));
+        // Bounded transient retry (HTTP 429 / 503) with capped Retry-After backoff
+        const MAX_TRANSIENT_RETRIES: u32 = 2;
+        let mut attempt: u32 = 0;
+        let res = loop {
+            let mut request = self
+                .client
+                .post(&url)
+                .header(header::AUTHORIZATION, format!("Bearer {}", self.api_key.trim()))
+                .json(&request_body);
+            if let Some(t) = local_timeout {
+                request = request.timeout(t);
             }
-        }
 
-        let res = res_result.map_err(|e| {
-            if e.is_timeout() {
-                tracing::error!("🕒 [OpenAI] Request timed out for URL: {}. Model might be too slow for current hardware.", url);
-            } else if e.is_connect() {
-                tracing::error!("🔌 [OpenAI] Failed to connect to URL: {}. Is the provider service (Ollama/Mercury) running?", url);
+            let res_result = request.send().await;
+            if let Err(ref e) = res_result {
+                tracing::error!("🚨 [CRITICAL DEBUG] Reqwest send failed! Error: {:?}", e);
+                if e.is_builder() {
+                    tracing::error!(
+                        "🚨 [CRITICAL DEBUG] It is a BUILDER error! URL: {}, Body: {}",
+                        url,
+                        serde_json::to_string(&request_body)
+                            .unwrap_or_else(|_| "Failed to serialize body for debug".to_string())
+                    );
+                }
             }
-            AppError::from(e)
-        })?;
+
+            let resp = res_result.map_err(|e| {
+                if e.is_timeout() {
+                    tracing::error!("🕒 [OpenAI] Request timed out for URL: {}. Model might be too slow for current hardware.", url);
+                } else if e.is_connect() {
+                    tracing::error!("🔌 [OpenAI] Failed to connect to URL: {}. Is the provider service (Ollama/Mercury) running?", url);
+                }
+                AppError::from(e)
+            })?;
+
+            let code = resp.status().as_u16();
+            if (code == 429 || code == 503) && attempt < MAX_TRANSIENT_RETRIES {
+                let retry_after_secs = resp
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .unwrap_or(1u64 << attempt)
+                    .clamp(1, 5);
+                attempt += 1;
+                tracing::warn!(
+                    "⏳ [OpenAI] Transient HTTP {} from {}. Retrying ({}/{}) after {}s...",
+                    code,
+                    url,
+                    attempt,
+                    MAX_TRANSIENT_RETRIES,
+                    retry_after_secs
+                );
+                tokio::time::sleep(std::time::Duration::from_secs(retry_after_secs)).await;
+                continue;
+            }
+            break resp;
+        };
 
         if !res.status().is_success() {
             let status = res.status();

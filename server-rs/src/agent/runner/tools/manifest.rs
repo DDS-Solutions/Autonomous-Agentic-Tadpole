@@ -173,23 +173,41 @@ pub fn load_core_tool_manifest() -> Vec<ToolDefinitionData> {
         // --- Filesystem Tools ---
         ToolDefinitionData {
             name: "read_file".to_string(),
-            description: "Reads content from the local agent workspace sandbox. For central project codebase files (server-rs, execution, etc.), use read_codebase_file.".to_string(),
+            description: "Reads content from the local agent workspace sandbox (or offloaded .tmp/tool_overflow/ files) with optional 1-indexed start_line/end_line pagination. For central project codebase files, use read_codebase_file.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "filename": { "type": "string", "description": "Relative path to file in workspace" },
-                    "path": { "type": "string", "description": "Alias for filename" }
+                    "path": { "type": "string", "description": "Alias for filename" },
+                    "start_line": { "type": "integer", "description": "Optional 1-indexed first line to read (inclusive)" },
+                    "end_line": { "type": "integer", "description": "Optional 1-indexed last line to read (inclusive)" }
                 },
                 "required": ["filename"]
             }),
         },
         ToolDefinitionData {
+            name: "patch_file".to_string(),
+            description: "Performs a surgical exact-match replacement inside an existing file without rewriting the full file. Safer than write_file for modifying existing source files.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "filename": { "type": "string", "description": "Relative path to file in workspace" },
+                    "path": { "type": "string", "description": "Alias for filename" },
+                    "target": { "type": "string", "description": "Exact existing snippet (including whitespace) to replace" },
+                    "replacement": { "type": "string", "description": "Drop-in replacement text (empty string to delete)" },
+                    "replace_all": { "type": "boolean", "description": "Optional: replace every occurrence instead of requiring a unique match (default false)" }
+                },
+                "required": ["filename", "target", "replacement"]
+            }),
+        },
+        ToolDefinitionData {
             name: "write_file".to_string(),
-            description: "Writes content to a file.".to_string(),
+            description: "Creates or overwrites a complete file in the workspace. Prefer patch_file for editing existing files.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "filename": { "type": "string" },
+                    "path": { "type": "string", "description": "Alias for filename" },
                     "content": { "type": "string" }
                 },
                 "required": ["filename", "content"]
@@ -217,27 +235,163 @@ pub fn load_core_tool_manifest() -> Vec<ToolDefinitionData> {
             }),
         },
         ToolDefinitionData {
+            name: "archive_to_vault".to_string(),
+            description: "Appends durable research or findings to the local Markdown vault (subject to oversight).".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "filename": { "type": "string", "description": "Target Markdown filename inside the vault" },
+                    "content": { "type": "string", "description": "Markdown content to archive" }
+                },
+                "required": ["filename", "content"]
+            }),
+        },
+        ToolDefinitionData {
             name: "read_codebase_file".to_string(),
-            description: "Reads any source or configuration file from the central project codebase repository (e.g. 'server-rs/src/...', 'execution/...').".to_string(),
+            description: "Reads any non-secret source or configuration file from the central project codebase repository with optional 1-indexed start_line/end_line pagination.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "Relative path to file in project repository" },
-                    "filename": { "type": "string", "description": "Alias for path" }
+                    "filename": { "type": "string", "description": "Alias for path" },
+                    "start_line": { "type": "integer", "description": "Optional 1-indexed first line to read (inclusive)" },
+                    "end_line": { "type": "integer", "description": "Optional 1-indexed last line to read (inclusive)" }
                 },
                 "required": ["path"]
             }),
         },
         ToolDefinitionData {
             name: "grep_search".to_string(),
-            description: "Performs a regex search across files.".to_string(),
+            description: "Performs a recursive regex or literal search across workspace or codebase text files.".to_string(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string" },
-                    "path": { "type": "string" }
+                    "query": { "type": "string", "description": "Regex or literal search pattern" },
+                    "pattern": { "type": "string", "description": "Alias for query" },
+                    "path": { "type": "string", "description": "Optional relative directory or file to search (default '.')" },
+                    "dir": { "type": "string", "description": "Alias for path" },
+                    "regex": { "type": "boolean", "description": "Treat query as regex (default true; pass false for literal)" }
                 },
                 "required": ["query"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "list_file_symbols".to_string(),
+            description: "Extracts top-level functions, structs, classes, and interfaces from a source file via Tree-sitter.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Relative path to the source file" }
+                },
+                "required": ["path"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "get_symbol_body".to_string(),
+            description: "Extracts the exact implementation body of a named symbol from a source file via Tree-sitter.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "Relative path to the source file" },
+                    "symbol": { "type": "string", "description": "Exact symbol name to extract" }
+                },
+                "required": ["path", "symbol"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "search_mission_knowledge".to_string(),
+            description: "Searches durable institutional knowledge, mission findings, and BM25/TrustGraph hybrid memory.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Search query" }
+                },
+                "required": ["query"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "pin_mission".to_string(),
+            description: "Pins the current mission so it is retained past the 48h Swarm Reaper cleanup cycle.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {}
+            }),
+        },
+        ToolDefinitionData {
+            name: "propose_capability".to_string(),
+            description: "Submits a new skill, workflow, or lifecycle hook proposal for operator review.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "type": { "type": "string", "enum": ["skill", "workflow", "hook"] },
+                    "name": { "type": "string" },
+                    "description": { "type": "string" },
+                    "execution_command": { "type": "string" },
+                    "schema": { "type": "object" },
+                    "hook_type": { "type": "string" },
+                    "content": { "type": "string" }
+                },
+                "required": ["type", "name", "description"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "request_peer_audit".to_string(),
+            description: "Submits an artifact or diff to another specialist agent for structured peer review.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "reviewer_id": { "type": "string" },
+                    "content": { "type": "string" },
+                    "criteria": { "type": "string" }
+                },
+                "required": ["reviewer_id", "content"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "submit_peer_review".to_string(),
+            description: "Submits structured peer review feedback and approval status for a review request.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "request_id": { "type": "string" },
+                    "feedback": { "type": "string" },
+                    "status": { "type": "string", "enum": ["approved", "changes_requested", "rejected"] }
+                },
+                "required": ["request_id", "feedback"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "query_financial_logs".to_string(),
+            description: "Queries recent mission spend and token cost history from SQLite.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "description": "Number of recent mission financial rows to return (1-100, default 10)" }
+                }
+            }),
+        },
+        ToolDefinitionData {
+            name: "recruit_specialist".to_string(),
+            description: "Alias for spawn_subagent: recruits a specialist agent for a delegated task.".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "agent_id": { "type": "string" },
+                    "message": { "type": "string" },
+                    "role": { "type": "string" }
+                },
+                "required": ["agent_id", "message"]
+            }),
+        },
+        ToolDefinitionData {
+            name: "notify_discord".to_string(),
+            description: "Sends a status notification to the configured Discord webhook (subject to oversight).".to_string(),
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "message": { "type": "string" }
+                },
+                "required": ["message"]
             }),
         },
         // --- Advanced Tools ---

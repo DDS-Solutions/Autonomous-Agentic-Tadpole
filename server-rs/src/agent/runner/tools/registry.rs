@@ -24,9 +24,10 @@ pub const BUILTIN_TOOLS: &[&str] = &[
     "request_peer_audit", "submit_peer_review", "archive_to_global_vault",
     "search_global_vault", "synthesize_micro_script", "refactor_synthesized_skill",
     "share_finding", "complete_mission", "propose_capability", "archive_to_vault", 
-    "notify_discord", "fetch_url", "read_file", "write_file", "list_files", 
+    "notify_discord", "fetch_url", "read_file", "write_file", "patch_file", "list_files", 
     "delete_file", "search_mission_knowledge", "read_codebase_file", 
-    "list_file_symbols", "get_symbol_body", "update_working_memory",
+    "list_file_symbols", "get_symbol_body", "get_symbol_context", "get_impacted_tests",
+    "grep_search", "update_working_memory",
     "blackboard_write", "blackboard_read",
     "recruit_specialist", "recruit", "get_agent_metrics", "script_builder", "pin_mission"
 ];

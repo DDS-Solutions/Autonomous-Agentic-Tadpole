@@ -8,7 +8,38 @@
 //! - **Telemetry Link**: Search `[mission_tools_codebase]` in tracing logs.
 
 use super::super::{AgentRunner, RunContext};
+use crate::agent::runner::fs_tools::{paginate_file_content, parse_line_arg};
 use crate::agent::runner::tools::error::ToolExecutionError;
+
+/// Exact credential/secret file filter replacing naive substring checks so legitimate
+/// source files (`tokenizer.rs`, `secret_redactor.rs`, `key.rs`) remain readable while
+/// real secrets (`.env`, private keys, credential stores, live SQLite DBs) remain blocked.
+pub(crate) fn is_prohibited_secret_path(path_str: &str) -> bool {
+    let norm = path_str.replace('\\', "/").to_lowercase();
+    let file_name = norm.rsplit('/').next().unwrap_or(&norm);
+
+    // Public non-secret templates are explicitly readable
+    if matches!(file_name, ".env.example" | ".env.schema" | ".env.template") {
+        return false;
+    }
+
+    if crate::adapter::worktree::WorktreeSandbox::is_sensitive_snapshot_path(&norm) {
+        return true;
+    }
+
+    file_name == "secrets.json"
+        || file_name == "client_secret.json"
+        || file_name.starts_with("id_rsa")
+        || file_name.starts_with("id_ed25519")
+        || file_name.ends_with(".p12")
+        || file_name.ends_with(".pfx")
+        || file_name.ends_with(".jks")
+        || file_name.ends_with(".db")
+        || file_name.ends_with(".db-wal")
+        || file_name.ends_with(".db-shm")
+        || file_name.ends_with(".sqlite")
+        || file_name.ends_with(".sqlite3")
+}
 
 impl AgentRunner {
     /// Handles `search_mission_knowledge`: vector search across LanceDB memory scope.
@@ -115,17 +146,16 @@ impl AgentRunner {
             path_str
         );
 
-        // Security Filter: Prohibit sensitive files
-        let sensitive_patterns = [".env", "key", "token", "credential", "secret", "private"];
-        if sensitive_patterns
-            .iter()
-            .any(|p| path_str.to_lowercase().contains(p))
-        {
+        // Security Filter: Exact credential/secret file prohibition (allows tokenizer.rs, secret_redactor.rs, etc.)
+        if is_prohibited_secret_path(path_str) {
             return Ok(format!(
-                "(SECURITY BLOCKED: Access to sensitive file '{}' is prohibited.)",
+                "(SECURITY BLOCKED: Access to sensitive secret/credential file '{}' is prohibited.)",
                 path_str
             ));
         }
+
+        let start_line = parse_line_arg(&fc.args, "start_line");
+        let end_line = parse_line_arg(&fc.args, "end_line");
 
         if fc.name != "read_codebase_file" {
             self.broadcast_agent(
@@ -161,8 +191,12 @@ impl AgentRunner {
             }
         }
 
-        // Resolve path relative to project root (CWD of the server)
-        let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        // Resolve path relative to engine base_dir (falling back to CWD if base_dir is empty)
+        let root = if self.state.base_dir.exists() {
+            self.state.base_dir.clone()
+        } else {
+            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+        };
 
         // SEC: Centralized path validation with traversal protection
         let target_path = match crate::utils::security::validate_path(&root, path_str) {
@@ -222,13 +256,34 @@ impl AgentRunner {
                     }
                 }
 
-                let truncated = self.safe_truncate(&content, 10000);
-                Ok(format!("(FILE CONTENT OF {}):\n\n{}", path_str, truncated))
+                let max_bytes = if start_line.is_some() || end_line.is_some() { 16_000 } else { 12_000 };
+                let formatted = paginate_file_content(&content, start_line, end_line, max_bytes);
+                Ok(format!("(FILE CONTENT OF {}):\n\n{}", path_str, formatted))
             }
             Err(e) => {
                 Ok(format!("(CODEBASE READ FAILED for {}: {})", path_str, e))
             }
         }
+    }
+
+    /// Reads a file from the mission workspace or safely falls back to the repository root
+    /// (enforcing secret-file exclusion and path containment).
+    async fn read_workspace_or_repo_file(
+        &self,
+        ctx: &RunContext,
+        path_str: &str,
+    ) -> Result<String, String> {
+        if is_prohibited_secret_path(path_str) {
+            return Err(format!("Access to sensitive file '{}' is prohibited", path_str));
+        }
+        if let Ok(content) = ctx.fs_adapter.read_file(path_str).await {
+            return Ok(content);
+        }
+        let safe_repo = crate::utils::security::validate_path(&self.state.base_dir, path_str)
+            .map_err(|e| e.to_string())?;
+        tokio::fs::read_to_string(&safe_repo)
+            .await
+            .map_err(|e| e.to_string())
     }
 
     /// Handles `list_file_symbols`: parses a file to list functions, classes, and variables.
@@ -237,15 +292,19 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
         ) -> Result<String, ToolExecutionError> {
-        let path_str = fc.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let path_str = fc
+            .args
+            .get("path")
+            .or_else(|| fc.args.get("filename"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         if path_str.is_empty() {
             return Ok("(LIST SYMBOLS FAILED: 'path' argument is missing)".to_string());
         }
 
-        let adapter = &ctx.fs_adapter;
         let _permit = self.state.resources.arbiter.acquire().await
             .map_err(|e| ToolExecutionError::ExecutionFailed(format!("Resource arbiter failure: {}", e)))?;
-        match adapter.read_file(path_str).await {
+        match self.read_workspace_or_repo_file(ctx, path_str).await {
             Ok(content) => {
                 let symbols = self.extract_symbols(&content, path_str);
                 if symbols.is_empty() {
@@ -267,17 +326,21 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
         ) -> Result<String, ToolExecutionError> {
-        let path_str = fc.args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let path_str = fc
+            .args
+            .get("path")
+            .or_else(|| fc.args.get("filename"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let symbol_name = fc.args.get("symbol").and_then(|v| v.as_str()).unwrap_or("");
 
         if path_str.is_empty() || symbol_name.is_empty() {
             return Ok("(GET SYMBOL FAILED: 'path' and 'symbol' arguments are required)".to_string());
         }
 
-        let adapter = &ctx.fs_adapter;
         let _permit = self.state.resources.arbiter.acquire().await
             .map_err(|e| ToolExecutionError::ExecutionFailed(format!("Resource arbiter failure: {}", e)))?;
-        match adapter.read_file(path_str).await {
+        match self.read_workspace_or_repo_file(ctx, path_str).await {
             Ok(content) => {
                 if let Some(body) = self.extract_symbol_body(&content, symbol_name, path_str) {
                     Ok(format!("(BODY OF SYMBOL '{}' IN {}):\n\n{}", symbol_name, path_str, body))
@@ -312,9 +375,13 @@ impl AgentRunner {
                     Ok(format!("(No contextual symbols resolved for '{}' in {})", symbol_name, path_str))
                 } else {
                     let mut out = format!(
-                        "### Structural Symbol Context for `{}` ({})\nBudget: {} tokens | Accumulated: {} tokens (Estimate: {})\n\n",
+                        "### Structural Symbol Context for `{}` ({})\nBudget: {} tokens | Accumulated: {} tokens | Truncated: {}\n",
                         symbol_name, path_str, res.budget, res.accumulated_tokens, res.truncation_estimate
                     );
+                    if res.truncation_estimate {
+                        out.push_str("⚠️ TRUNCATED: Additional callers/callees exist beyond this token budget. Pass a higher 'budget' or narrow 'path' to inspect remaining dependents.\n");
+                    }
+                    out.push('\n');
                     for s in res.symbols {
                         out.push_str(&format!(
                             "- **{}** (`{}` in `{}`: lines {}-{} | {} tokens)\n  `{}`\n",

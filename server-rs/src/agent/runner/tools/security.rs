@@ -106,9 +106,13 @@ impl SecurityManager for DefaultSecurityManager {
             let is_orchestrator = ctx.agent_id == crate::agent::constants::AGENT_CEO || ctx.agent_id == crate::agent::constants::AGENT_COO;
             let is_safe = is_safe_skill(&fc.name, &normalized_name, runner);
 
-            let is_allowed = allowed_skills.is_empty() 
-                || allowed_skills.contains(&fc.name) 
+            let is_allowed = allowed_skills.is_empty()
+                || allowed_skills.contains(&fc.name)
                 || allowed_skills.contains(&normalized_name)
+                || (normalized_name == "patch_file"
+                    && allowed_skills.iter().any(|s| s == "write_file" || s == "filesystem"))
+                || (normalized_name == "execute_shell"
+                    && allowed_skills.iter().any(|s| s == "shell" || s == "terminal"))
                 || allowed_skills.iter().any(|s| s == "all" || s == "execution" || s == "*");
 
             if !is_orchestrator && !is_safe && !is_allowed {
@@ -325,6 +329,8 @@ fn is_safe_skill(name: &str, normalized_name: &str, runner: &AgentRunner) -> boo
             | "system_telemetry"
             | "get_symbol_context"
             | "get_impacted_tests"
+            | "list_file_symbols"
+            | "get_symbol_body"
             | "fetch_url"
     ) || matches!(
         normalized_name,
@@ -361,6 +367,8 @@ fn is_safe_skill(name: &str, normalized_name: &str, runner: &AgentRunner) -> boo
             | "system_telemetry"
             | "get_symbol_context"
             | "get_impacted_tests"
+            | "list_file_symbols"
+            | "get_symbol_body"
             | "fetch_url"
     );
 

@@ -465,4 +465,180 @@ async fn test_blackboard_tools_facet_write_read_and_observe_block() {
     assert!(state.comms.blackboard.get("root-bb-mission", "findings").is_none());
 }
 
+#[test]
+fn test_manifest_and_dispatcher_have_full_registration_parity() {
+    let manifest = manifest::load_core_tool_manifest();
+    let dispatcher = dispatcher::Dispatcher::new();
+
+    for def in &manifest {
+        assert!(
+            dispatcher.registry.get(&def.name).is_some(),
+            "Manifest tool '{}' must be registered in Dispatcher",
+            def.name
+        );
+    }
+
+    // Critical previously-missing tools must all be registered and discoverable
+    for required in [
+        "patch_file",
+        "grep_search",
+        "list_file_symbols",
+        "get_symbol_body",
+        "get_symbol_context",
+        "get_impacted_tests",
+        "search_mission_knowledge",
+        "pin_mission",
+        "propose_capability",
+        "request_peer_audit",
+        "submit_peer_review",
+        "query_financial_logs",
+        "archive_to_vault",
+        "recruit_specialist",
+        "notify_discord",
+    ] {
+        assert!(
+            dispatcher.registry.get(required).is_some(),
+            "Expected core tool '{}' to be registered in ToolRegistry",
+            required
+        );
+    }
+}
+
+#[test]
+fn test_secret_path_filter_allows_source_code_blocks_credentials() {
+    use crate::agent::runner::mission_tools::is_prohibited_secret_path;
+
+    // Legitimate engine source files must NOT be blocked
+    assert!(!is_prohibited_secret_path("server-rs/src/agent/tokenizer.rs"));
+    assert!(!is_prohibited_secret_path("server-rs/src/secret_redactor.rs"));
+    assert!(!is_prohibited_secret_path("crates/tadpole-intelligence/src/graph/key.rs"));
+    assert!(!is_prohibited_secret_path("server-rs/src/routes/token_rotation_tests.rs"));
+    assert!(!is_prohibited_secret_path(".env.example"));
+    assert!(!is_prohibited_secret_path(".env.schema"));
+
+    // Actual secrets & databases MUST be blocked
+    assert!(is_prohibited_secret_path(".env"));
+    assert!(is_prohibited_secret_path(".env.local"));
+    assert!(is_prohibited_secret_path("certs/server.pem"));
+    assert!(is_prohibited_secret_path("certs/private.key"));
+    assert!(is_prohibited_secret_path("credentials.json"));
+    assert!(is_prohibited_secret_path("token.json"));
+    assert!(is_prohibited_secret_path("data/tadpole.db"));
+}
+
+#[tokio::test]
+async fn test_patch_file_paginated_read_recursive_grep_and_oversight_diff_preview() {
+    let state = Arc::new(AppState::new_minimal_mock().await);
+    let runner = AgentRunner::new(state.clone());
+    let temp = tempfile::tempdir().unwrap();
+
+    // Seed nested workspace files including a large 400-line file
+    std::fs::create_dir_all(temp.path().join("src/nested")).unwrap();
+    let big_body: String = (1..=400)
+        .map(|i| format!("pub fn helper_{}() -> usize {{ {} }}\n", i, i))
+        .collect();
+    std::fs::write(temp.path().join("src/nested/big.rs"), &big_body).unwrap();
+    std::fs::write(temp.path().join(".env"), "NEURAL_TOKEN=supersecret\n").unwrap();
+
+    let ctx = RunContext {
+        agent_id: "worker-edit".to_string(),
+        workspace_root: temp.path().to_path_buf(),
+        fs_adapter: crate::adapter::filesystem::FilesystemAdapter::new(temp.path().to_path_buf()),
+        skills: vec![
+            "read_file".to_string(),
+            "write_file".to_string(),
+            "grep_search".to_string(),
+        ],
+        ..Default::default()
+    };
+
+    // 1. Paginated read_file reads exact line range > 8KB cleanly
+    let mut usage = None;
+    let read_fc = ToolCall {
+        name: "read_file".to_string(),
+        args: serde_json::json!({
+            "filename": "src/nested/big.rs",
+            "start_line": 350,
+            "end_line": 355
+        }),
+    };
+    let read_out = runner.handle_read_file(&ctx, &read_fc, &mut usage).await.unwrap();
+    assert!(read_out.contains("[Lines 350-355 of 400]"));
+    assert!(read_out.contains("L350: pub fn helper_350()"));
+    assert!(read_out.contains("L355: pub fn helper_355()"));
+
+    // 2. Recursive regex grep_search accepts schema `query`/`path` AND skips `.env`
+    let grep_fc = ToolCall {
+        name: "grep_search".to_string(),
+        args: serde_json::json!({
+            "query": "fn helper_35[0-2]\\(",
+            "path": "."
+        }),
+    };
+    let grep_out = runner.handle_grep_search(&ctx, &grep_fc, &mut usage).await.unwrap();
+    assert!(grep_out.contains("src/nested/big.rs"));
+    assert!(grep_out.contains("350: pub fn helper_350()"));
+    assert!(grep_out.contains("352: pub fn helper_352()"));
+    assert!(!grep_out.contains("supersecret"));
+
+    // 3. Invalid regex returns structured Validation error
+    let bad_grep = ToolCall {
+        name: "grep_search".to_string(),
+        args: serde_json::json!({ "query": "[unclosed", "path": "." }),
+    };
+    assert!(matches!(
+        runner.handle_grep_search(&ctx, &bad_grep, &mut usage).await,
+        Err(error::ToolExecutionError::Validation(_))
+    ));
+
+    // 4. Surgical patch_file modifies only the target line and rejects non-matching targets
+    let patch_fc = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "filename": "src/nested/big.rs",
+            "target": "pub fn helper_350() -> usize { 350 }",
+            "replacement": "pub fn helper_350() -> usize { 999 }"
+        }),
+    };
+    let patch_out = runner.handle_patch_file(&ctx, &patch_fc).await.unwrap();
+    assert!(patch_out.contains("Successfully patched src/nested/big.rs"));
+    let updated = std::fs::read_to_string(temp.path().join("src/nested/big.rs")).unwrap();
+    assert!(updated.contains("helper_350() -> usize { 999 }"));
+    assert!(updated.contains("helper_1() -> usize { 1 }"));
+    assert!(updated.contains("helper_400() -> usize { 400 }"));
+
+    // Non-matching target fails with Validation and preserves disk state
+    let miss_patch = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "filename": "src/nested/big.rs",
+            "target": "does_not_exist_snippet",
+            "replacement": "noop"
+        }),
+    };
+    assert!(matches!(
+        runner.handle_patch_file(&ctx, &miss_patch).await,
+        Err(error::ToolExecutionError::Validation(_))
+    ));
+
+    // 5. Oversight diff preview works for spec-compliant `filename` on both write_file & patch_file
+    let (write_preview, write_paths) = crate::agent::runner::oversight::build_redacted_action_preview(
+        "write_file",
+        &serde_json::json!({"filename": "src/nested/big.rs", "content": "new content"}),
+        temp.path(),
+    );
+    assert!(write_preview.is_some());
+    assert_eq!(write_paths, vec!["src/nested/big.rs"]);
+
+    let (patch_preview, patch_paths) = crate::agent::runner::oversight::build_redacted_action_preview(
+        "patch_file",
+        &patch_fc.args,
+        temp.path(),
+    );
+    let preview_str = patch_preview.expect("patch_file must produce diff preview");
+    assert!(preview_str.contains("-pub fn helper_350() -> usize { 350 }"));
+    assert!(preview_str.contains("+pub fn helper_350() -> usize { 999 }"));
+    assert_eq!(patch_paths, vec!["src/nested/big.rs"]);
+}
+
 // Metadata: [tests]

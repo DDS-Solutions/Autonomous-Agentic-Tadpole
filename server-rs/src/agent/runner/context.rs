@@ -189,6 +189,24 @@ impl AgentRunner {
             })??;
             workspace_root = sandbox.worktree_path.clone();
             worktree_sandbox = Some(sandbox);
+        } else if depth > 0 {
+            // Sub-agent inheritance: if spawned under an active parent mission that owns an
+            // isolated Git worktree (or shared workspace root), bind the child's workspace_root
+            // directly to the parent's path while leaving ownership of worktree commit/cleanup
+            // with the parent (`worktree_sandbox` stays `None` on the child).
+            if let Some(root_id) = payload.root_mission_id.as_deref() {
+                if let Some(parent_ctx) = self.state.comms.mission_contexts.get(root_id) {
+                    if parent_ctx.worktree_sandbox.is_some() || parent_ctx.workspace_root.exists() {
+                        workspace_root = parent_ctx.workspace_root.clone();
+                        tracing::info!(
+                            "🌿 [Swarm] Sub-agent '{}' inheriting parent mission '{}' workspace root: {}",
+                            agent_id,
+                            root_id,
+                            workspace_root.display()
+                        );
+                    }
+                }
+            }
         }
         let fs_adapter = crate::adapter::filesystem::FilesystemAdapter::new(workspace_root.clone());
 
@@ -488,14 +506,30 @@ impl AgentRunner {
         Ok(workspace_root)
     }
 
-    /// Applies security restrictions to the tool list if safe_mode is active.
+    /// Applies security restrictions to the tool list if safe_mode / Plan / Observe mode is active.
+    /// Blocks all mutating, shell, network, and delegation skills while preserving read-only
+    /// codebase inspection (`list_files`, `read_codebase_file`, `grep_search`, AST tools).
     fn apply_security_gates(&self, safe_mode: bool, skills: &mut Vec<String>, workflows: &mut Vec<String>) {
         if safe_mode {
             let blacklisted_skills = [
-                "issue_alpha_directive", "spawn_subagent", "execute_bash",
-                "write_file", "delete_file", "append_file", "deploy",
-                "list_files", "fetch_url", "search_mission_knowledge",
-                "script_builder", "read_codebase_file",
+                "issue_alpha_directive",
+                "spawn_subagent",
+                "recruit_specialist",
+                "recruit",
+                "execute_bash",
+                "execute_shell",
+                "write_file",
+                "patch_file",
+                "delete_file",
+                "append_file",
+                "deploy",
+                "fetch_url",
+                "script_builder",
+                "archive_to_vault",
+                "archive_to_global_vault",
+                "synthesize_micro_script",
+                "refactor_synthesized_skill",
+                "notify_discord",
             ];
             skills.retain(|s| !blacklisted_skills.contains(&s.as_str()));
             workflows.clear();

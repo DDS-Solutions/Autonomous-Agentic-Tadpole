@@ -146,9 +146,20 @@ impl RunContext {
     }
 
     pub fn derive_subtask_payload(&self, message: String) -> TaskPayload {
+        // Preserve the parent's workspace cluster folder name instead of creating a brand-new
+        // empty workspace keyed by `mission_id` (parent worktrees are inherited directly via
+        // `root_mission_id` in `context.rs::prepare_run_context`).
+        let inherited_cluster_id = self
+            .workspace_root
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "executive-core".to_string());
+
         TaskPayload {
             message,
-            cluster_id: Some(self.mission_id.clone()),
+            cluster_id: Some(inherited_cluster_id),
             provider: Some(self.model_config.provider),
             model_id: if self.model_config.model_id.trim().is_empty() {
                 Some("gemma4:e4b".to_string())

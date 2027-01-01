@@ -67,6 +67,9 @@ pub(crate) fn build_redacted_action_preview(
     let target_path = params
         .get("path")
         .or_else(|| params.get("file_path"))
+        .or_else(|| params.get("filename"))
+        .or_else(|| params.get("file_name"))
+        .or_else(|| params.get("file"))
         .or_else(|| params.get("target_path"))
         .and_then(|v| v.as_str())
         .map(|s| s.replace('\\', "/"));
@@ -111,6 +114,22 @@ pub(crate) fn build_redacted_action_preview(
                 Some(format!("--- a/{rel}\n+++ /dev/null\n@@ DELETE FILE @@")),
                 target_paths,
             );
+        }
+        if matches!(normalized.as_str(), "patch_file" | "edit_file" | "replace_file_content") {
+            if let (Some(target), Some(replacement)) = (
+                params.get("target").and_then(|v| v.as_str()),
+                params.get("replacement").and_then(|v| v.as_str()),
+            ) {
+                let mut diff = format!("--- a/{rel}\n+++ b/{rel}\n@@ SURGICAL PATCH @@\n");
+                for line in target.lines().take(40) {
+                    diff.push_str(&format!("-{}\n", line));
+                }
+                for line in replacement.lines().take(40) {
+                    diff.push_str(&format!("+{}\n", line));
+                }
+                let redacted = crate::utils::security::redact_secrets(&diff);
+                return (Some(truncate_utf8(&redacted, MAX_DIFF_PREVIEW_BYTES)), target_paths);
+            }
         }
         let proposed = params
             .get("content")

@@ -21,20 +21,20 @@ use async_trait::async_trait;
 use reqwest::{header, Client};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-struct AnthropicCacheControl {
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub(crate) struct AnthropicCacheControl {
     r#type: String,
 }
 
-#[derive(Debug, Serialize)]
-struct AnthropicMessage {
+#[derive(Debug, Serialize, PartialEq)]
+pub(crate) struct AnthropicMessage {
     role: String,
     content: Vec<AnthropicContentBlock>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum AnthropicContentBlock {
+pub(crate) enum AnthropicContentBlock {
     Text {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,6 +130,116 @@ impl AnthropicProvider {
         }
     }
 
+    /// Converts engine `ChatMessage` history into Anthropic Messages API turns:
+    /// - Only emits `tool_result` blocks when `tool_call_id` matches an active `tool_use`
+    ///   in the immediately preceding assistant message; unpaired/legacy `"legacy"` observations
+    ///   are serialized as plain `user` text blocks so turn 2+ never HTTP-400s.
+    /// - Coalesces consecutive same-role messages to satisfy Anthropic's strict alternating-role schema.
+    pub(crate) fn format_anthropic_messages(messages: &[ChatMessage]) -> Vec<AnthropicMessage> {
+        let mut anthropic_messages: Vec<AnthropicMessage> = Vec::new();
+        let mut pending_tool_use_ids: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+
+        let push_blocks = |out: &mut Vec<AnthropicMessage>,
+                           role: &str,
+                           blocks: Vec<AnthropicContentBlock>| {
+            if blocks.is_empty() {
+                return;
+            }
+            if let Some(last) = out.last_mut() {
+                if last.role == role {
+                    last.content.extend(blocks);
+                    return;
+                }
+            }
+            out.push(AnthropicMessage {
+                role: role.to_string(),
+                content: blocks,
+            });
+        };
+
+        for msg in messages {
+            match msg {
+                ChatMessage::System { .. } => {
+                    // System messages are handled in request.system
+                }
+                ChatMessage::User { content, cache_control } => {
+                    pending_tool_use_ids.clear();
+                    push_blocks(
+                        &mut anthropic_messages,
+                        "user",
+                        vec![AnthropicContentBlock::Text {
+                            text: content.clone(),
+                            cache_control: if *cache_control {
+                                Some(AnthropicCacheControl {
+                                    r#type: "ephemeral".to_string(),
+                                })
+                            } else {
+                                None
+                            },
+                        }],
+                    );
+                }
+                ChatMessage::Assistant { content, tool_calls } => {
+                    pending_tool_use_ids.clear();
+                    let mut blocks = Vec::new();
+                    if !content.is_empty() {
+                        blocks.push(AnthropicContentBlock::Text {
+                            text: content.clone(),
+                            cache_control: None,
+                        });
+                    }
+                    if let Some(tcs) = tool_calls {
+                        for (idx, tc) in tcs.iter().enumerate() {
+                            let id = format!("call_{}", idx);
+                            pending_tool_use_ids.insert(id.clone());
+                            blocks.push(AnthropicContentBlock::ToolUse {
+                                id,
+                                name: tc.name.clone(),
+                                input: tc.args.clone(),
+                            });
+                        }
+                    }
+                    if blocks.is_empty() {
+                        blocks.push(AnthropicContentBlock::Text {
+                            text: "Acknowledged.".to_string(),
+                            cache_control: None,
+                        });
+                    }
+                    push_blocks(&mut anthropic_messages, "assistant", blocks);
+                }
+                ChatMessage::Tool { tool_call_id, name, content } => {
+                    let is_paired = !tool_call_id.trim().is_empty()
+                        && tool_call_id != "legacy"
+                        && pending_tool_use_ids.remove(tool_call_id);
+                    let block = if is_paired {
+                        AnthropicContentBlock::ToolResult {
+                            tool_use_id: tool_call_id.clone(),
+                            content: content.clone(),
+                            cache_control: None,
+                        }
+                    } else {
+                        let obs_text = if name == "observation"
+                            || name.is_empty()
+                            || (content.starts_with("Tool ") && content.contains(" Result: "))
+                        {
+                            format!("OBSERVATION: {}", content)
+                        } else {
+                            format!("OBSERVATION: Tool {} Result: {}", name, content)
+                        };
+                        AnthropicContentBlock::Text {
+                            text: obs_text,
+                            cache_control: None,
+                        }
+                    };
+                    push_blocks(&mut anthropic_messages, "user", vec![block]);
+                }
+            }
+        }
+
+        anthropic_messages
+    }
+
     pub async fn generate_messages(
         &self,
         system_prompt: &str,
@@ -151,59 +261,7 @@ impl AnthropicProvider {
                 .collect::<Vec<AnthropicTool>>()
         });
 
-        let mut anthropic_messages = Vec::new();
-        for msg in messages {
-            match msg {
-                ChatMessage::System { .. } => {
-                    // System messages are handled in request.system
-                }
-                ChatMessage::User { content, cache_control } => {
-                    anthropic_messages.push(AnthropicMessage {
-                        role: "user".to_string(),
-                        content: vec![AnthropicContentBlock::Text {
-                            text: content.clone(),
-                            cache_control: if *cache_control {
-                                Some(AnthropicCacheControl { r#type: "ephemeral".to_string() })
-                            } else {
-                                None
-                            },
-                        }],
-                    });
-                }
-                ChatMessage::Assistant { content, tool_calls } => {
-                    let mut blocks = Vec::new();
-                    if !content.is_empty() {
-                        blocks.push(AnthropicContentBlock::Text {
-                            text: content.clone(),
-                            cache_control: None,
-                        });
-                    }
-                    if let Some(tcs) = tool_calls {
-                        for (idx, tc) in tcs.iter().enumerate() {
-                            blocks.push(AnthropicContentBlock::ToolUse {
-                                id: format!("call_{}", idx),
-                                name: tc.name.clone(),
-                                input: tc.args.clone(),
-                            });
-                        }
-                    }
-                    anthropic_messages.push(AnthropicMessage {
-                        role: "assistant".to_string(),
-                        content: blocks,
-                    });
-                }
-                ChatMessage::Tool { tool_call_id, content, .. } => {
-                    anthropic_messages.push(AnthropicMessage {
-                        role: "user".to_string(),
-                        content: vec![AnthropicContentBlock::ToolResult {
-                            tool_use_id: tool_call_id.clone(),
-                            content: content.clone(),
-                            cache_control: None,
-                        }],
-                    });
-                }
-            }
-        }
+        let anthropic_messages = Self::format_anthropic_messages(messages);
 
         // Add prompt caching breakpoint on the system prompt for cost and latency optimization
         let system = if system_prompt.trim().is_empty() {
@@ -304,6 +362,61 @@ impl LlmProvider for AnthropicProvider {
 
     async fn embed(&self, _text: &str) -> Result<Vec<f32>, AppError> {
         Err(AppError::NotImplemented("Anthropic does not support native embeddings at this time.".to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_legacy_tool_observation_serialized_as_user_text_never_orphaned_tool_result() {
+        let messages = vec![
+            ChatMessage::user("Audit README.md"),
+            ChatMessage::assistant("ASSISTANT: Invoking tool 'read_file'"),
+            ChatMessage::tool("legacy", "read_file", "# README content"),
+            ChatMessage::user("Now summarize"),
+        ];
+
+        let formatted = AnthropicProvider::format_anthropic_messages(&messages);
+        // Must strictly alternate: user -> assistant -> user (coalesced observation + follow-up)
+        assert_eq!(formatted.len(), 3);
+        assert_eq!(formatted[0].role, "user");
+        assert_eq!(formatted[1].role, "assistant");
+        assert_eq!(formatted[2].role, "user");
+        assert_eq!(formatted[2].content.len(), 2);
+        match &formatted[2].content[0] {
+            AnthropicContentBlock::Text { text, .. } => {
+                assert!(text.contains("OBSERVATION: Tool read_file Result: # README content"));
+            }
+            other => panic!("Expected Text block for legacy observation, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_paired_tool_use_and_tool_result_preserves_native_blocks() {
+        let messages = vec![
+            ChatMessage::user("Read file"),
+            ChatMessage::Assistant {
+                content: String::new(),
+                tool_calls: Some(vec![ToolCall {
+                    name: "read_file".to_string(),
+                    args: serde_json::json!({"filename": "README.md"}),
+                }]),
+            },
+            ChatMessage::tool("call_0", "read_file", "ok"),
+        ];
+
+        let formatted = AnthropicProvider::format_anthropic_messages(&messages);
+        assert_eq!(formatted.len(), 3);
+        assert!(matches!(
+            &formatted[1].content[0],
+            AnthropicContentBlock::ToolUse { id, name, .. } if id == "call_0" && name == "read_file"
+        ));
+        assert!(matches!(
+            &formatted[2].content[0],
+            AnthropicContentBlock::ToolResult { tool_use_id, content, .. } if tool_use_id == "call_0" && content == "ok"
+        ));
     }
 }
 
