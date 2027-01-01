@@ -7438,9 +7438,9 @@ dependencies = [
 
 [[package]]
 name = "specta"
-version = "2.0.0-rc.21"
+version = "2.0.0-rc.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a48619e9b708126cd585220ffae0bcbcae3ee3aa720f9210677a0f1b4d9a77f"
+checksum = "ab7f01e9310a820edd31c80fde3cae445295adde21a3f9416517d7d65015b971"
 dependencies = [
  "chrono",
  "ctor 0.2.9",
@@ -7464,9 +7464,9 @@ dependencies = [
 
 [[package]]
 name = "specta-serde"
-version = "0.0.8"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac7386ac87a91e99184ef9430367de36b4beda676d5258cb2a9f6a6f841b7055"
+checksum = "77216504061374659e7245eac53d30c7b3e5fe64b88da97c753e7184b0781e63"
 dependencies = [
  "specta",
  "thiserror 1.0.69",
@@ -7474,9 +7474,9 @@ dependencies = [
 
 [[package]]
 name = "specta-typescript"
-version = "0.0.8"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b73c6756c03c53301a87c5e325814d6073cc19f6261b2f1f9bcc266e2faa032"
+checksum = "3220a0c365e51e248ac98eab5a6a32f544ff6f961906f09d3ee10903a4f52b2d"
 dependencies = [
  "specta",
  "specta-serde",
