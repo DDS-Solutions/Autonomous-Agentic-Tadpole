@@ -60,28 +60,32 @@ new WebSocket(url, [`bearer.${NEURAL_TOKEN}`])
 The auth middleware supports a **three-token grace window** for safe production rotation:
 
 ```
-NEURAL_TOKEN        → Primary token (always accepted)
-NEURAL_TOKEN_OLD    → Previous token (accepted during rotation window)
-NEURAL_TOKEN_NEW    → Replacement token (accepted to pre-validate)
+NEURAL_TOKEN            → Primary token (always accepted)
+NEURAL_TOKEN_OLD        → Previous token (accepted only while inside bounded grace window)
+NEURAL_TOKEN_NEW        → Replacement token (accepted to pre-validate)
+NEURAL_TOKEN_ROTATED_AT → Unix epoch timestamp in seconds (REQUIRED for OLD token; fail-closed if unset/expired)
+NEURAL_TOKEN_GRACE_SECS → Grace window length in seconds (default: 3600)
 ```
 
 ### Rotation Procedure
 
 ```bash
-# Step 1: Stage the new token alongside the current one
+# Step 1: Stage the new token alongside the current one with an explicit epoch timestamp
 # In .env:
 NEURAL_TOKEN=current-token
 NEURAL_TOKEN_OLD=current-token
 NEURAL_TOKEN_NEW=new-token
+NEURAL_TOKEN_ROTATED_AT=$(date +%s)
+NEURAL_TOKEN_GRACE_SECS=3600
 
-# Step 2: Restart the engine (no downtime — both tokens valid)
+# Step 2: Restart the engine (no downtime — both tokens valid within the grace window)
 npm run engine
 
 # Step 3: Update all clients to use NEURAL_TOKEN_NEW
 
-# Step 4: Promote the new token and remove old
+# Step 4: Promote the new token and remove rotation variables
 NEURAL_TOKEN=new-token
-# Remove NEURAL_TOKEN_OLD and NEURAL_TOKEN_NEW
+# Remove NEURAL_TOKEN_OLD, NEURAL_TOKEN_NEW, NEURAL_TOKEN_ROTATED_AT, NEURAL_TOKEN_GRACE_SECS
 
 # Step 5: Restart engine
 npm run engine
@@ -103,13 +107,15 @@ The `execution/tadpole_mcp_server.py` spawns Python skill scripts. All 16 consol
 
 | Protection | Implementation |
 |------------|----------------|
-| No shell injection | `asyncio.create_subprocess_exec()` — never `shell=True` |
+| Default-deny host opt-in | Both modular `BaseSkill` plugins and legacy subprocess skills require `ALLOW_HOST_SKILL_EXECUTION=true` |
+| No shell injection | `asyncio.create_subprocess_exec()` — never `shell=True`, blocks `-c`/`-e`/`-m`/`-i` including combined short flags |
+| Workspace containment | Canonical `Path.resolve().is_relative_to(WORKSPACE_ROOT)` on positional scripts and `BaseSkill` path inputs |
 | Command splitting | `shlex.split()` before execution |
-| Skill allowlist | Only registered skill IDs are executable |
-| Input validation | JSON Schema validation on all tool arguments |
+| Skill allowlist | Only registered `*_skill.py` plugins and manifest IDs are executable (example plugins disabled by default) |
+| Input validation | JSON Schema / Pydantic validation on all tool arguments |
 | Execution timeout | Hard 30-second limit via `asyncio.wait_for()` |
-| Resource limits | `resource.setrlimit(RLIMIT_CPU, ...)` on Linux/Docker |
-| Memory cap | `resource.setrlimit(RLIMIT_AS, 512MB)` on Linux/Docker |
+| Resource limits | `resource.setrlimit(RLIMIT_CPU, 30)` on Linux/Docker |
+| Memory cap | `resource.setrlimit(RLIMIT_AS, 256MB)` on Linux/Docker |
 
 ---
 
@@ -142,7 +148,7 @@ Entry N:
   signature: ed25519(entry, AUDIT_PRIVATE_KEY)
 ```
 
-Tamper detection: any modification to a historical entry invalidates all subsequent hashes. The `verify_head()` method validates the full chain.
+Tamper detection: any modification to a historical entry invalidates all subsequent hashes. `verify_chain()` walks and validates the full hash and Ed25519 signature chain (exposed via `GET /v1/oversight/security/integrity`), while `verify_head()` reconciles the in-memory `last_hash` cache against the latest DB head on startup.
 
 ---
 

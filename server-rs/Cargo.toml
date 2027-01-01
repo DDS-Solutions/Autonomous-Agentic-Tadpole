@@ -106,8 +106,10 @@ which = "8.0.6"
 default = []
 vector-memory = ["dep:lancedb", "dep:arrow-schema", "dep:arrow-array"]
 neural-audio = ["dep:ort", "dep:hound", "dep:ndarray", "dep:whisper-rs"]
+test-utils = []
 
 [dev-dependencies]
+server-rs = { path = ".", features = ["test-utils"] }
 tempfile = "3.14"
 criterion = { version = "0.8.2", features = ["async_tokio"] }
 

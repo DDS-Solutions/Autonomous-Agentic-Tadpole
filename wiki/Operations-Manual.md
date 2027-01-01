@@ -84,20 +84,23 @@ The restore script:
 python -c "import secrets; print(secrets.token_hex(32))"
 # Output: abc123def456...
 
-# Step 2: Update .env to stage the transition
+# Step 2: Update .env to stage the transition (NEURAL_TOKEN_ROTATED_AT is required; OLD fails closed if unset/expired)
 NEURAL_TOKEN=current-token        # still primary
-NEURAL_TOKEN_OLD=current-token    # kept valid
+NEURAL_TOKEN_OLD=current-token    # kept valid within grace window
 NEURAL_TOKEN_NEW=new-token        # pre-validated
+NEURAL_TOKEN_ROTATED_AT=$(date +%s)
+NEURAL_TOKEN_GRACE_SECS=3600
 
-# Step 3: Restart engine (both tokens now accepted)
+# Step 3: Restart engine (both tokens now accepted within grace window)
 npm run engine
 
 # Step 4: Update all clients (API keys, dashboard settings, CI secrets)
-# Verify: curl -H "Authorization: Bearer new-token" http://127.0.0.1:8000/v1/engine/health
+# Verify against a protected route:
+curl -H "Authorization: Bearer new-token" http://127.0.0.1:8000/v1/agents
 
 # Step 5: Promote and clean
 NEURAL_TOKEN=new-token
-# Remove NEURAL_TOKEN_OLD and NEURAL_TOKEN_NEW from .env
+# Remove NEURAL_TOKEN_OLD, NEURAL_TOKEN_NEW, NEURAL_TOKEN_ROTATED_AT, NEURAL_TOKEN_GRACE_SECS from .env
 
 # Step 6: Final restart
 npm run engine

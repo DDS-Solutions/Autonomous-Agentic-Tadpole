@@ -24,20 +24,17 @@ use crate::types::SubsystemStatus;
 
 impl AppState {
     /// Mock constructor for unit tests
-    #[allow(dead_code)]
     pub async fn new_mock() -> Self {
         Self::new_mock_ext(false).await
     }
 
     /// Lighter mock constructor that skips database seeding and non-essential subsystems.
     /// Ideal for high-performance unit tests.
-    #[allow(dead_code)]
     pub async fn new_minimal_mock() -> Self {
         Self::new_mock_ext(true).await
     }
 
     /// Creates an AppState using a provided pool. Useful for testing.
-    #[allow(dead_code)]
     pub async fn with_pool(pool: SqlitePool) -> Self {
         let (tx, _) = tokio::sync::broadcast::channel(5000);
         let (event_tx, _) = tokio::sync::broadcast::channel(5000);

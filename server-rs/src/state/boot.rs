@@ -9,6 +9,7 @@
 //! - **Trace Scope**: `server-rs::state::boot`
 
 mod env_config;
+#[cfg(any(test, feature = "test-utils"))]
 mod mock;
 
 use anyhow::Context;

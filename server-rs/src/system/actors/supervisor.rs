@@ -67,7 +67,6 @@ type SpawnFn = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send +
 
 struct ChildState {
     name: String,
-    spawn_fn: SpawnFn,
     current_handle: Option<AbortHandle>,
     last_started_at: Option<Instant>,
     restart_timestamps: Vec<Instant>,
@@ -122,7 +121,6 @@ impl Supervisor {
 
         let child_state = Arc::new(RwLock::new(ChildState {
             name: name_str.clone(),
-            spawn_fn: boxed_spawn.clone(),
             current_handle: None,
             last_started_at: None,
             restart_timestamps: Vec::new(),

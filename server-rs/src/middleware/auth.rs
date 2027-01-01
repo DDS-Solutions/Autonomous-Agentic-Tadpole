@@ -238,6 +238,10 @@ fn scope_forbidden_response(
     .into_response()
 }
 
+fn unauthorized_response(detail: impl Into<String>) -> Response {
+    ProblemDetails::new(StatusCode::UNAUTHORIZED, "Unauthorized", detail.into()).into_response()
+}
+
 /// Middleware to validate the Bearer token and enforce server-authoritative `OperatorScope`.
 /// Supports two mechanisms:
 /// 1. Standard `Authorization: Bearer <token>` header (REST endpoints)
@@ -297,7 +301,7 @@ pub async fn validate_token(
             return Ok(next.run(req).await);
         } else {
             tracing::warn!("🚫 Invalid token provided");
-            return Err(StatusCode::UNAUTHORIZED);
+            return Ok(unauthorized_response("Invalid bearer token."));
         }
     }
 
@@ -344,11 +348,16 @@ pub async fn validate_token(
             })
             .collect();
         tracing::warn!(protocols = ?redacted_protocols, "🚫 Unauthorized WebSocket upgrade: invalid or missing protocol token");
+        return Ok(unauthorized_response(
+            "Missing or invalid WebSocket bearer subprotocol token.",
+        ));
     } else {
         tracing::warn!("🚫 Missing or malformed Authorization header");
     }
 
-    Err(StatusCode::UNAUTHORIZED)
+    Ok(unauthorized_response(
+        "Missing or malformed Authorization bearer token.",
+    ))
 }
 
 #[cfg(test)]
@@ -399,6 +408,17 @@ mod tests {
 
         let res = app.oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], 401);
+        assert_eq!(body["title"], "Unauthorized");
+        assert_eq!(body["type"], "https://tadpole.os/errors/unauthorized");
     }
 
     #[tokio::test]
@@ -436,6 +456,17 @@ mod tests {
 
         let res = app.oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], 401);
+        assert_eq!(body["title"], "Unauthorized");
+        assert_eq!(body["type"], "https://tadpole.os/errors/unauthorized");
     }
 
     #[tokio::test]
@@ -453,6 +484,17 @@ mod tests {
 
         let res = app.oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/json")
+        );
+        let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["status"], 401);
+        assert_eq!(body["title"], "Unauthorized");
+        assert_eq!(body["type"], "https://tadpole.os/errors/unauthorized");
     }
 
     #[tokio::test]
