@@ -26,7 +26,7 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "cargo"
-    directory: "/server-rs"
+    directory: "/"
     schedule:
       interval: "weekly"
     groups:
@@ -34,15 +34,5 @@ updates:
         patterns:
           - "opentelemetry*"
           - "tracing-opentelemetry"
-
-  - package-ecosystem: "cargo"
-    directory: "/src-tauri"
-    schedule:
-      interval: "weekly"
     ignore:
       - dependency-name: "glib"
-
-  - package-ecosystem: "cargo"
-    directory: "/wasm-codec"
-    schedule:
-      interval: "weekly"

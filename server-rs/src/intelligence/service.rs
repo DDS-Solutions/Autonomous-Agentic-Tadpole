@@ -77,20 +77,57 @@ impl IntelligenceService {
         max_nodes: Option<usize>,
     ) -> Result<GraphResponse, AppError> {
         let workspace_root = self.state.resources.base_dir.clone();
-        let prefix_clean = path_prefix.map(|p| p.replace('\\', "/"));
-        if let Some(ref prefix) = prefix_clean {
-            if crate::utils::security::validate_path(&workspace_root, prefix).is_err() {
-                return Err(AppError::Forbidden(
-                    "Invalid path boundary: potential path traversal detected".to_string(),
-                ));
+        let prefix_clean = match path_prefix {
+            Some(p) => {
+                let normalized_input = p.replace('\\', "/");
+                let safe_path = crate::utils::security::validate_path(&workspace_root, &normalized_input)
+                    .map_err(|_| {
+                        AppError::Forbidden(
+                            "Invalid path boundary: potential path traversal detected".to_string(),
+                        )
+                    })?;
+                let canon_base = workspace_root
+                    .canonicalize()
+                    .unwrap_or_else(|_| workspace_root.clone());
+                let strip_unc = |path: &std::path::Path| -> std::path::PathBuf {
+                    let s = path.to_string_lossy();
+                    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+                        std::path::PathBuf::from(format!(r"\\{}", rest))
+                    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+                        std::path::PathBuf::from(rest)
+                    } else {
+                        path.to_path_buf()
+                    }
+                };
+                let base_clean = strip_unc(&canon_base);
+                let safe_clean = strip_unc(safe_path.as_path());
+                let rel = safe_clean
+                    .strip_prefix(&base_clean)
+                    .ok()
+                    .map(|r| r.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_else(|| normalized_input.trim_start_matches("./").to_string());
+                if rel.is_empty() || rel == "." {
+                    None
+                } else {
+                    Some(rel)
+                }
             }
+            None => None,
+        };
+
+        let limit = max_nodes
+            .unwrap_or(crate::intelligence::graph::constants::MAX_NODES)
+            .min(crate::intelligence::graph::constants::MAX_NODES);
+        if limit == 0 {
+            return Ok(GraphResponse {
+                nodes: Vec::new(),
+                links: Vec::new(),
+                anomalies: Vec::new(),
+            });
         }
 
         let graph_swap = self.state.resources.get_symbol_graph().await?;
         let swap_clone = Arc::clone(&graph_swap);
-        let limit = max_nodes
-            .unwrap_or(crate::intelligence::graph::constants::MAX_NODES)
-            .min(crate::intelligence::graph::constants::MAX_NODES);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_worker = Arc::clone(&cancel);
         let _cancel_guard = CancelOnDrop(Arc::clone(&cancel));

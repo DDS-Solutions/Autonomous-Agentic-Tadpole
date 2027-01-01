@@ -134,7 +134,19 @@ impl WorkflowEngine {
             .bind(&name)
             .bind(&prompt_template)
             .execute(&self.state.resources.pool)
-            .await?;
+            .await
+            .map_err(|e| match &e {
+                sqlx::Error::Database(db_err) if db_err.is_foreign_key_violation() => {
+                    AppError::NotFound(format!("Workflow '{}' not found", workflow_id))
+                }
+                sqlx::Error::Database(db_err) if db_err.is_unique_violation() => {
+                    AppError::Conflict(format!(
+                        "Step order {} already exists in workflow '{}'",
+                        step_order, workflow_id
+                    ))
+                }
+                _ => AppError::Sqlx(e),
+            })?;
 
         Ok(WorkflowStep {
             id,

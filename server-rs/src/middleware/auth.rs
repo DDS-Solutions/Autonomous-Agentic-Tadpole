@@ -194,6 +194,7 @@ pub(crate) fn required_scope_for_request(
             || path == "/api/pull"
             || path.starts_with("/governance/blueprints")
             || path.starts_with("/continuity/")
+            || path == "/intelligence/graph/rebuild"
             || path == "/mcp/message"
             || (path.starts_with("/missions/")
                 && path.contains("/worktrees/")
@@ -479,6 +480,7 @@ mod tests {
 
         let app = Router::new()
             .route("/v1/intelligence/graph", get(dummy_handler))
+            .route("/v1/intelligence/graph/rebuild", axum::routing::post(dummy_handler))
             .route("/v1/agents", axum::routing::post(dummy_handler))
             .route("/v1/mcp/sse", get(dummy_handler))
             .route("/v1/engine/deploy", axum::routing::post(dummy_handler))
@@ -568,6 +570,7 @@ mod tests {
             (Method::PUT, "/v1/oversight/settings"),
             (Method::POST, "/v1/model-manager/providers/openai/test"),
             (Method::POST, "/v1/api/pull"),
+            (Method::POST, "/v1/intelligence/graph/rebuild"),
             (Method::POST, "/v1/mcp/message"),
         ];
         for (method, uri) in admin_only_routes {

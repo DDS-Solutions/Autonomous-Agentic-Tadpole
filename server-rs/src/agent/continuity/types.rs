@@ -104,7 +104,9 @@ pub struct CreateJobRequest {
     pub workflow_id: Option<String>,
     pub name: String,
     pub prompt: String,
-    /// Standard 5-field cron expression, e.g. "0 9 * * *" (9 AM daily UTC)
+    /// Cron expression (UTC): 5-field (prepends `0` seconds), 6-field, or 7-field.
+    /// Uses `cron` crate Quartz day-of-week ordinals (`1=SUN..7=SAT` or names `SUN..SAT`, not POSIX `0=SUN`),
+    /// plus shorthands `@hourly`, `@daily`, `@weekly`, `@monthly`.
     pub cron_expr: String,
     /// Max USD spend allowed per single run. Default: 0.10
     pub budget_usd: Option<f64>,

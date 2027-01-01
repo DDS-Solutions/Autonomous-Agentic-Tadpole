@@ -143,7 +143,14 @@ pub async fn create_job_handler(
 
     let job = create_job(&state.resources.pool, req)
         .await
-        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+        .map_err(|e| match e {
+            AppError::Sqlx(sqlx::Error::Database(ref db_err))
+                if db_err.is_foreign_key_violation() =>
+            {
+                AppError::NotFound("Referenced workflow not found".to_string())
+            }
+            other => other,
+        })?;
 
     tracing::info!(
         "🕐 [Continuity] New job created: '{}' for agent '{}'",
@@ -193,7 +200,8 @@ pub async fn update_job_handler(
                 .bind(trimmed)
                 .fetch_one(&state.resources.pool)
                 .await
-                .unwrap_or(0) > 0;
+                .map_err(AppError::Sqlx)?
+                > 0;
             if !wf_exists {
                 return Err(AppError::NotFound(format!(
                     "Workflow '{}' not found",
@@ -204,7 +212,16 @@ pub async fn update_job_handler(
         }
     }
 
-    let job = update_job(&state.resources.pool, &job_id, req).await?;
+    let job = update_job(&state.resources.pool, &job_id, req)
+        .await
+        .map_err(|e| match e {
+            AppError::Sqlx(sqlx::Error::Database(ref db_err))
+                if db_err.is_foreign_key_violation() =>
+            {
+                AppError::NotFound("Referenced workflow not found".to_string())
+            }
+            other => other,
+        })?;
     Ok(Json(json!(job)))
 }
 
@@ -251,9 +268,7 @@ pub async fn enable_job_handler(
         enabled: Some(true),
         ..Default::default()
     };
-    let job = update_job(&state.resources.pool, &job_id, req)
-        .await
-        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let job = update_job(&state.resources.pool, &job_id, req).await?;
     Ok(Json(json!(job)))
 }
 
@@ -279,10 +294,7 @@ pub async fn list_workflows_handler(
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AppError> {
     let engine = WorkflowEngine::new(state);
-    let workflows = engine
-        .list_workflows()
-        .await
-        .map_err(|e| AppError::InternalServerError(e.to_string()))?;
+    let workflows = engine.list_workflows().await?;
     Ok(Json(
         json!({ "workflows": workflows, "count": workflows.len() }),
     ))
@@ -297,11 +309,14 @@ pub async fn create_workflow_handler(
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreateWorkflowRequest>,
 ) -> Result<impl IntoResponse, AppError> {
+    let wf_name = req.name.trim().to_string();
+    if wf_name.is_empty() {
+        return Err(AppError::BadRequest("Workflow name cannot be empty".to_string()));
+    }
     let engine = WorkflowEngine::new(state);
     let workflow = engine
-        .create_workflow(req.name, req.description)
-        .await
-        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+        .create_workflow(wf_name, req.description)
+        .await?;
     Ok((StatusCode::CREATED, Json(json!(workflow))))
 }
 
@@ -315,10 +330,21 @@ pub async fn add_workflow_step_handler(
     Path(workflow_id): Path<String>,
     Json(req): Json<AddStepRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !state.registry.agents.contains_key(&req.agent_id) {
+    let agent_id = req.agent_id.trim().to_string();
+    if agent_id.is_empty() {
+        return Err(AppError::BadRequest("agent_id cannot be empty".to_string()));
+    }
+    let step_name = req.name.trim().to_string();
+    if step_name.is_empty() {
+        return Err(AppError::BadRequest("Step name cannot be empty".to_string()));
+    }
+    if req.prompt_template.trim().is_empty() {
+        return Err(AppError::BadRequest("prompt_template cannot be empty".to_string()));
+    }
+    if !state.registry.agents.contains_key(&agent_id) {
         return Err(AppError::NotFound(format!(
             "Agent '{}' not found in registry",
-            req.agent_id
+            agent_id
         )));
     }
 
@@ -326,13 +352,12 @@ pub async fn add_workflow_step_handler(
     let step = engine
         .add_step(
             &workflow_id,
-            &req.agent_id,
-            req.name,
+            &agent_id,
+            step_name,
             req.prompt_template,
             req.step_order,
         )
-        .await
-        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+        .await?;
     Ok((StatusCode::CREATED, Json(json!(step))))
 }
 
@@ -346,10 +371,7 @@ pub async fn delete_workflow_handler(
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, AppError> {
     let engine = WorkflowEngine::new(state);
-    engine
-        .delete_workflow(&id)
-        .await
-        .map_err(|e| AppError::InternalServerError(e.to_string()))?;
+    engine.delete_workflow(&id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

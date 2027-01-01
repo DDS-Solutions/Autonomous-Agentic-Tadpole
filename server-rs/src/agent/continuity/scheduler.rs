@@ -23,13 +23,48 @@ use super::types::{
 //  DATABASE HELPERS
 // ─────────────────────────────────────────────────────────
 
+fn validate_budget_usd(budget: f64) -> Result<f64, AppError> {
+    if !budget.is_finite() || budget < 0.0 {
+        return Err(AppError::BadRequest(format!(
+            "Invalid budget_usd '{}': must be a finite non-negative number",
+            budget
+        )));
+    }
+    Ok(if budget == 0.0 { 0.0 } else { budget })
+}
+
+fn validate_max_failures(max_failures: i64) -> Result<(), AppError> {
+    if max_failures < 1 {
+        return Err(AppError::BadRequest(format!(
+            "Invalid max_failures '{}': must be at least 1",
+            max_failures
+        )));
+    }
+    Ok(())
+}
+
+fn validate_non_empty(field: &str, value: &str) -> Result<String, AppError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::BadRequest(format!("{} cannot be empty", field)));
+    }
+    Ok(trimmed.to_string())
+}
+
 /// Creates a new scheduled job.
 pub async fn create_job(pool: &SqlitePool, req: CreateJobRequest) -> Result<ScheduledJob, AppError> {
     let job_id = Uuid::new_v4().to_string();
     let now = Utc::now();
-    let budget = req.budget_usd.unwrap_or(0.10);
+    let name = validate_non_empty("name", &req.name)?;
+    let budget = validate_budget_usd(req.budget_usd.unwrap_or(0.10))?;
     let max_failures = req.max_failures.unwrap_or(3);
+    validate_max_failures(max_failures)?;
     let mut meta_val = req.metadata.clone().unwrap_or_else(|| serde_json::json!({}));
+    if !meta_val.is_object() {
+        return Err(AppError::BadRequest(
+            "metadata must be a JSON object".to_string(),
+        ));
+    }
     if let Some(mode) = req.accept_mode {
         if let Some(obj) = meta_val.as_object_mut() {
             obj.insert(
@@ -50,6 +85,12 @@ pub async fn create_job(pool: &SqlitePool, req: CreateJobRequest) -> Result<Sche
         if trimmed.is_empty() { None } else { Some(trimmed) }
     });
 
+    if normalized_workflow_id.is_none() && req.prompt.trim().is_empty() {
+        return Err(AppError::BadRequest(
+            "prompt cannot be empty when workflow_id is not specified".to_string(),
+        ));
+    }
+
     // Compute next_run_at from cron expression
     // Validates the cron string and calculates the first execution time relative to now.
     let next_run = compute_next_run(&req.cron_expr, &now)?;
@@ -63,7 +104,7 @@ pub async fn create_job(pool: &SqlitePool, req: CreateJobRequest) -> Result<Sche
     .bind(&job_id)
     .bind(req.agent_id.trim())
     .bind(&normalized_workflow_id)
-    .bind(req.name.trim())
+    .bind(&name)
     .bind(&req.prompt)
     .bind(req.cron_expr.trim())
     .bind(budget)
@@ -86,18 +127,37 @@ pub async fn update_job(
     req: UpdateJobRequest,
 ) -> Result<ScheduledJob, AppError> {
     let now = Utc::now();
-    let mut tx = pool.begin().await?;
 
-    if let Some(ref cron_expr) = req.cron_expr {
-        let next_run = compute_next_run(cron_expr, &now)?;
-        sqlx::query("UPDATE scheduled_jobs SET next_run_at = ?1 WHERE id = ?2")
+    // Validate all inputs before acquiring an IMMEDIATE write transaction.
+    let validated_name = req
+        .name
+        .as_deref()
+        .map(|n| validate_non_empty("name", n))
+        .transpose()?;
+    let validated_cron = match req.cron_expr.as_deref() {
+        Some(expr) => {
+            let next_run = compute_next_run(expr, &now)?;
+            Some((expr.trim().to_string(), next_run))
+        }
+        None => None,
+    };
+    let validated_budget = req.budget_usd.map(validate_budget_usd).transpose()?;
+    if let Some(max_f) = req.max_failures {
+        validate_max_failures(max_f)?;
+    }
+
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    if let Some((ref cron_trimmed, next_run)) = validated_cron {
+        sqlx::query("UPDATE scheduled_jobs SET cron_expr = ?1, next_run_at = ?2 WHERE id = ?3")
+            .bind(cron_trimmed)
             .bind(next_run)
             .bind(job_id)
             .execute(&mut *tx)
             .await?;
     }
 
-    if let Some(name) = &req.name {
+    if let Some(ref name) = validated_name {
         sqlx::query("UPDATE scheduled_jobs SET name = ?1 WHERE id = ?2")
             .bind(name)
             .bind(job_id)
@@ -111,14 +171,7 @@ pub async fn update_job(
             .execute(&mut *tx)
             .await?;
     }
-    if let Some(cron_expr) = &req.cron_expr {
-        sqlx::query("UPDATE scheduled_jobs SET cron_expr = ?1 WHERE id = ?2")
-            .bind(cron_expr)
-            .bind(job_id)
-            .execute(&mut *tx)
-            .await?;
-    }
-    if let Some(budget) = req.budget_usd {
+    if let Some(budget) = validated_budget {
         sqlx::query("UPDATE scheduled_jobs SET budget_usd = ?1 WHERE id = ?2")
             .bind(budget)
             .bind(job_id)
@@ -126,11 +179,36 @@ pub async fn update_job(
             .await?;
     }
     if let Some(enabled) = req.enabled {
-        sqlx::query("UPDATE scheduled_jobs SET enabled = ?1 WHERE id = ?2")
-            .bind(enabled as i64)
+        if enabled {
+            let current: Option<(i64, String, chrono::DateTime<Utc>)> = sqlx::query_as(
+                "SELECT enabled, cron_expr, next_run_at FROM scheduled_jobs WHERE id = ?1",
+            )
             .bind(job_id)
-            .execute(&mut *tx)
+            .fetch_optional(&mut *tx)
             .await?;
+            if let Some((was_enabled, current_cron, current_next_run)) = current {
+                if was_enabled == 0 {
+                    // Re-enabling an auto-disabled job resets failures and avoids an immediate stale-fire storm.
+                    let next_run = if validated_cron.is_none() && current_next_run <= now {
+                        compute_next_run(&current_cron, &now)?
+                    } else {
+                        current_next_run
+                    };
+                    sqlx::query(
+                        "UPDATE scheduled_jobs SET enabled = 1, consecutive_failures = 0, next_run_at = ?1 WHERE id = ?2",
+                    )
+                    .bind(next_run)
+                    .bind(job_id)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+            }
+        } else {
+            sqlx::query("UPDATE scheduled_jobs SET enabled = 0 WHERE id = ?1")
+                .bind(job_id)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
     if let Some(workflow_id) = &req.workflow_id {
         let normalized = if workflow_id.trim().is_empty() {
@@ -152,26 +230,37 @@ pub async fn update_job(
             .await?;
     }
     if let Some(mode) = req.accept_mode {
-        let existing_meta: Option<String> = sqlx::query_scalar("SELECT metadata FROM scheduled_jobs WHERE id = ?1")
-            .bind(job_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .flatten();
-        let mut meta_val: serde_json::Value = existing_meta
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_else(|| serde_json::json!({}));
-        if let Some(obj) = meta_val.as_object_mut() {
+        let existing_meta: Option<Option<String>> =
+            sqlx::query_scalar("SELECT metadata FROM scheduled_jobs WHERE id = ?1")
+                .bind(job_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if let Some(maybe_meta_str) = existing_meta {
+            let mut meta_val: serde_json::Value = match maybe_meta_str {
+                Some(s) => serde_json::from_str(&s).map_err(|_| {
+                    AppError::BadRequest(
+                        "Existing metadata is invalid JSON and cannot update accept_mode"
+                            .to_string(),
+                    )
+                })?,
+                None => serde_json::json!({}),
+            };
+            let obj = meta_val.as_object_mut().ok_or_else(|| {
+                AppError::BadRequest(
+                    "Existing metadata must be a JSON object to update accept_mode".to_string(),
+                )
+            })?;
             obj.insert(
                 "accept_mode".to_string(),
                 serde_json::to_value(mode).unwrap_or_default(),
             );
+            let serialized = serde_json::to_string(&meta_val).ok();
+            sqlx::query("UPDATE scheduled_jobs SET metadata = ?1 WHERE id = ?2")
+                .bind(serialized)
+                .bind(job_id)
+                .execute(&mut *tx)
+                .await?;
         }
-        let serialized = serde_json::to_string(&meta_val).ok();
-        sqlx::query("UPDATE scheduled_jobs SET metadata = ?1 WHERE id = ?2")
-            .bind(serialized)
-            .bind(job_id)
-            .execute(&mut *tx)
-            .await?;
     }
 
     let row = sqlx::query("SELECT * FROM scheduled_jobs WHERE id = ?1")
@@ -243,46 +332,62 @@ pub async fn get_due_jobs(pool: &SqlitePool) -> Result<Vec<ScheduledJob>, AppErr
 
 /// Records a successful or failed "tick" of a job execution.
 ///
-/// This maintains the scheduling continuity by calculating the next `next_run_at`
-/// and handles the "auto-disable" lifecycle if `max_failures` is reached.
+/// Re-reads the live `cron_expr` and `max_failures` inside a `BEGIN IMMEDIATE`
+/// transaction so mid-flight admin updates are never clobbered by stale snapshots.
 pub async fn record_job_tick(
     pool: &SqlitePool,
     job_id: &str,
-    cron_expr: &str,
     success: bool,
-    max_failures: i64,
 ) -> Result<(), AppError> {
     let now = Utc::now();
-    let next_run = compute_next_run(cron_expr, &now)?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+
+    let live: Option<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT name, agent_id, cron_expr, max_failures FROM scheduled_jobs WHERE id = ?1",
+    )
+    .bind(job_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some((job_name, agent_id, cron_expr, max_failures)) = live else {
+        tx.commit().await?;
+        return Ok(());
+    };
+
+    let next_run = compute_next_run(&cron_expr, &now)?;
 
     if success {
         sqlx::query(
-            "UPDATE scheduled_jobs SET last_run_at=?1, next_run_at=?2, consecutive_failures=0 WHERE id=?3")
-            .bind(now).bind(next_run).bind(job_id)
-            .execute(pool).await?;
+            "UPDATE scheduled_jobs SET last_run_at=?1, next_run_at=?2, consecutive_failures=0 WHERE id=?3",
+        )
+        .bind(now)
+        .bind(next_run)
+        .bind(job_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
     } else {
-        // Increment failure counter; if >= max_failures, auto-disable
-        sqlx::query(
+        let updated: Option<(i64, i64)> = sqlx::query_as(
             "UPDATE scheduled_jobs \
              SET last_run_at=?1, next_run_at=?2, \
                  consecutive_failures=consecutive_failures+1, \
                  enabled = CASE WHEN consecutive_failures+1 >= ?3 THEN 0 ELSE enabled END \
-             WHERE id=?4",
+             WHERE id=?4 \
+             RETURNING enabled, consecutive_failures",
         )
         .bind(now)
         .bind(next_run)
         .bind(max_failures)
         .bind(job_id)
-        .execute(pool)
+        .fetch_optional(&mut *tx)
         .await?;
+        tx.commit().await?;
 
-        // Log if auto-disabled
-        let job = get_job_by_id(pool, job_id).await?;
-        if let Some(j) = job {
-            if !j.enabled {
+        if let Some((enabled, consecutive_failures)) = updated {
+            if enabled == 0 {
                 tracing::warn!(
                     "🚫 [Continuity] Job '{}' (agent: {}) auto-disabled after {} consecutive failures.",
-                    j.name, j.agent_id, j.consecutive_failures
+                    job_name, agent_id, consecutive_failures
                 );
             }
         }
@@ -353,15 +458,16 @@ pub fn compute_next_run(
     use std::str::FromStr;
 
     // Support shorthand aliases
-    let expr = match cron_expr.trim() {
+    let trimmed = cron_expr.trim();
+    let expr = match trimmed {
         "@hourly" => "0 0 * * * *",
         "@daily" => "0 0 0 * * *",
-        "@weekly" => "0 0 0 * * 0",
+        "@weekly" => "0 0 0 * * SUN",
         "@monthly" => "0 0 0 1 * *",
         shorthand if shorthand.starts_with('@') => {
             return Err(AppError::BadRequest(format!("Unsupported shorthand: {}", shorthand)));
         }
-        _ => cron_expr,
+        _ => trimmed,
     };
 
     // Standard 5-field cron to 6-field (prepend 0 seconds)
@@ -374,11 +480,25 @@ pub fn compute_next_run(
     let schedule = Schedule::from_str(&expr)
         .map_err(|e| AppError::BadRequest(format!("Invalid cron expression '{}': {}", expr, e)))?;
 
-    let next = schedule.after(from).next().ok_or_else(|| {
+    let start_ts = jiff::Timestamp::new(
+        from.timestamp(),
+        from.timestamp_subsec_nanos().min(999_999_999) as i32,
+    )
+    .map_err(|e| AppError::BadRequest(format!("Timestamp out of range for cron schedule: {}", e)))?;
+    let start = start_ts.to_zoned_datetime(jiff::tz::TimeZone::UTC);
+
+    let next = schedule.after(start).next().ok_or_else(|| {
         AppError::BadRequest(format!("No future run time found for cron expression '{}'", expr))
     })?;
 
-    Ok(next)
+    let next_ts = next.timestamp();
+    chrono::DateTime::from_timestamp(
+        next_ts.as_second(),
+        next_ts.subsec_nanosecond().clamp(0, 999_999_999) as u32,
+    )
+    .ok_or_else(|| {
+        AppError::InternalServerError("Computed cron fire time out of Chrono range".to_string())
+    })
 }
 
 // ─────────────────────────────────────────────────────────
@@ -462,10 +582,254 @@ mod tests {
     }
 
     #[test]
+    fn test_compute_next_run_shorthand_weekly() {
+        use chrono::{Datelike, TimeZone, Weekday};
+        let from = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+        let next = compute_next_run("@weekly", &from).unwrap();
+        assert_eq!(next.weekday(), Weekday::Sun);
+        assert_eq!((next.year(), next.month(), next.day()), (2027, 1, 3));
+        assert_eq!((next.hour(), next.minute(), next.second()), (0, 0, 0));
+        assert!(next > from);
+    }
+
+    #[test]
+    fn test_compute_next_run_cron_and_timestamp_boundaries() {
+        use chrono::{Datelike, TimeZone};
+        // Pre-1970 with non-zero nanos clamps to 1970 epoch start
+        let pre_epoch = chrono::DateTime::from_timestamp(-10, 500_000_000).unwrap();
+        let from_pre = compute_next_run("0 0 * * *", &pre_epoch).unwrap();
+        assert_eq!((from_pre.year(), from_pre.month(), from_pre.day()), (1970, 1, 1));
+
+        // Year > 3000 returns Err (no panic)
+        let post_max = Utc.with_ymd_and_hms(3001, 1, 1, 0, 0, 0).unwrap();
+        assert!(compute_next_run("0 0 * * *", &post_max).is_err());
+
+        // Leap-second nanosecond (23:59:60.500 represented as 59s + 1.5s nanos) clamps cleanly to 23:59:59.999999999
+        let leap = chrono::NaiveDate::from_ymd_opt(2026, 12, 31)
+            .unwrap()
+            .and_hms_nano_opt(23, 59, 59, 1_500_000_000)
+            .unwrap()
+            .and_utc();
+        let after_leap = compute_next_run("0 0 * * *", &leap).unwrap();
+        assert_eq!((after_leap.year(), after_leap.month(), after_leap.day()), (2027, 1, 1));
+
+        // 6-field and 7-field cron expressions
+        let from = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let six = compute_next_run("30 0 12 * * *", &from).unwrap();
+        assert_eq!((six.hour(), six.minute(), six.second()), (12, 0, 30));
+        let seven = compute_next_run("0 0 9 15 6 * 2028", &from).unwrap();
+        assert_eq!((seven.year(), seven.month(), seven.day()), (2028, 6, 15));
+    }
+
+    #[test]
     fn test_compute_next_run_invalid_cron() {
         let from = Utc::now();
         let result = compute_next_run("not a cron", &from);
         assert!(result.is_err(), "Invalid cron should return Err");
+        assert!(compute_next_run("@yearly", &from).is_err(), "Unsupported shorthand should return Err");
+        assert!(compute_next_run("0 0 0 30 2 *", &from).is_err(), "Impossible calendar date should return Err");
+    }
+
+    #[test]
+    fn test_compute_next_run_trims_whitespace_and_rollover() {
+        use chrono::{Datelike, TimeZone};
+        let from = Utc.with_ymd_and_hms(2026, 12, 31, 23, 59, 59).unwrap();
+        let next = compute_next_run("  0 0 * * *  ", &from).unwrap();
+        assert_eq!((next.year(), next.month(), next.day(), next.hour(), next.minute()), (2027, 1, 1, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn test_job_validation_and_trimming() {
+        use crate::db::init_db;
+        let pool = init_db("sqlite::memory:").await.unwrap();
+
+        for bad_budget in [-0.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = create_job(
+                &pool,
+                CreateJobRequest {
+                    agent_id: "agent-1".to_string(),
+                    workflow_id: None,
+                    name: "Bad Budget".to_string(),
+                    prompt: "Test".to_string(),
+                    cron_expr: "* * * * *".to_string(),
+                    budget_usd: Some(bad_budget),
+                    max_failures: Some(3),
+                    metadata: None,
+                    accept_mode: None,
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(matches!(err, AppError::BadRequest(_)), "Expected BadRequest for budget={}", bad_budget);
+        }
+
+        // Non-object metadata must be rejected so accept_mode: Observe cannot fail open to Auto
+        for bad_meta in [
+            serde_json::json!([]),
+            serde_json::json!("str"),
+            serde_json::json!(123),
+        ] {
+            let err = create_job(
+                &pool,
+                CreateJobRequest {
+                    agent_id: "agent-1".to_string(),
+                    workflow_id: None,
+                    name: "Bad Meta".to_string(),
+                    prompt: "Test".to_string(),
+                    cron_expr: "* * * * *".to_string(),
+                    budget_usd: Some(0.1),
+                    max_failures: Some(3),
+                    metadata: Some(bad_meta),
+                    accept_mode: Some(crate::agent::types::AcceptMode::Observe),
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(matches!(err, AppError::BadRequest(_)));
+        }
+
+        // Empty name and standalone empty prompt rejected
+        let empty_name = create_job(
+            &pool,
+            CreateJobRequest {
+                agent_id: "agent-1".to_string(),
+                workflow_id: None,
+                name: "   ".to_string(),
+                prompt: "Test".to_string(),
+                cron_expr: "* * * * *".to_string(),
+                budget_usd: Some(0.1),
+                max_failures: Some(3),
+                metadata: None,
+                accept_mode: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(empty_name, AppError::BadRequest(_)));
+
+        let empty_prompt = create_job(
+            &pool,
+            CreateJobRequest {
+                agent_id: "agent-1".to_string(),
+                workflow_id: None,
+                name: "No Prompt".to_string(),
+                prompt: "   ".to_string(),
+                cron_expr: "* * * * *".to_string(),
+                budget_usd: Some(0.1),
+                max_failures: Some(3),
+                metadata: None,
+                accept_mode: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(empty_prompt, AppError::BadRequest(_)));
+
+        let err = create_job(
+            &pool,
+            CreateJobRequest {
+                agent_id: "agent-1".to_string(),
+                workflow_id: None,
+                name: "Bad Failures".to_string(),
+                prompt: "Test".to_string(),
+                cron_expr: "* * * * *".to_string(),
+                budget_usd: Some(0.1),
+                max_failures: Some(0),
+                metadata: None,
+                accept_mode: None,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, AppError::BadRequest(_)));
+
+        let created = create_job(
+            &pool,
+            CreateJobRequest {
+                agent_id: "agent-1".to_string(),
+                workflow_id: None,
+                name: "  Trimmed  ".to_string(),
+                prompt: "Test".to_string(),
+                cron_expr: "  0 * * * *  ".to_string(),
+                budget_usd: Some(-0.0),
+                max_failures: Some(1),
+                metadata: None,
+                accept_mode: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(created.name, "Trimmed");
+        assert_eq!(created.cron_expr, "0 * * * *");
+        assert!(created.budget_usd == 0.0 && created.budget_usd.is_sign_positive());
+
+        let updated = update_job(
+            &pool,
+            &created.id,
+            UpdateJobRequest {
+                name: Some("  Renamed  ".to_string()),
+                cron_expr: Some("  0 9 * * *  ".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated.name, "Renamed");
+        assert_eq!(updated.cron_expr, "0 9 * * *");
+
+        let bad_update = update_job(
+            &pool,
+            &created.id,
+            UpdateJobRequest {
+                budget_usd: Some(-1.0),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(bad_update, AppError::BadRequest(_)));
+
+        let bad_max_f = update_job(
+            &pool,
+            &created.id,
+            UpdateJobRequest {
+                max_failures: Some(0),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(bad_max_f, AppError::BadRequest(_)));
+
+        let missing = update_job(
+            &pool,
+            "missing-job-id",
+            UpdateJobRequest {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(missing, AppError::NotFound(_)));
+
+        // Corrupted non-object metadata in DB must fail closed when updating accept_mode
+        sqlx::query("UPDATE scheduled_jobs SET metadata = '[]' WHERE id = ?1")
+            .bind(&created.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let bad_meta_update = update_job(
+            &pool,
+            &created.id,
+            UpdateJobRequest {
+                accept_mode: Some(crate::agent::types::AcceptMode::Observe),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(bad_meta_update, AppError::BadRequest(_)));
     }
 
     #[tokio::test]
@@ -503,22 +867,59 @@ mod tests {
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].id, job.id);
 
-        // 3. Record success tick
-        record_job_tick(&pool, &job.id, &job.cron_expr, true, 3).await.unwrap();
+        // 3. Record success tick (reads live cron_expr / max_failures from DB)
+        record_job_tick(&pool, &job.id, true).await.unwrap();
         let updated = get_job_by_id(&pool, &job.id).await.unwrap().unwrap();
         assert_eq!(updated.consecutive_failures, 0);
         assert!(updated.last_run_at.is_some());
 
+        // Update max_failures to 2 and verify live value governs auto-disable
+        update_job(
+            &pool,
+            &job.id,
+            UpdateJobRequest {
+                max_failures: Some(2),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+
         // 4. Record failure until auto-disabled
-        record_job_tick(&pool, &job.id, &job.cron_expr, false, 2).await.unwrap();
+        record_job_tick(&pool, &job.id, false).await.unwrap();
         let updated = get_job_by_id(&pool, &job.id).await.unwrap().unwrap();
         assert_eq!(updated.consecutive_failures, 1);
         assert!(updated.enabled);
 
-        record_job_tick(&pool, &job.id, &job.cron_expr, false, 2).await.unwrap();
+        record_job_tick(&pool, &job.id, false).await.unwrap();
         let updated = get_job_by_id(&pool, &job.id).await.unwrap().unwrap();
         assert_eq!(updated.consecutive_failures, 2);
         assert!(!updated.enabled, "Job should be auto-disabled after 2 failures");
+
+        // 5. Re-enabling resets consecutive_failures and advances past next_run_at
+        sqlx::query("UPDATE scheduled_jobs SET next_run_at = ?1 WHERE id = ?2")
+            .bind(past)
+            .bind(&job.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let reenabled = update_job(
+            &pool,
+            &job.id,
+            UpdateJobRequest {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(reenabled.enabled);
+        assert_eq!(reenabled.consecutive_failures, 0);
+        assert!(reenabled.next_run_at > Utc::now());
+
+        // 6. Tick on deleted job is a clean no-op
+        delete_job(&pool, &job.id).await.unwrap();
+        record_job_tick(&pool, &job.id, false).await.unwrap();
     }
 
     #[tokio::test]

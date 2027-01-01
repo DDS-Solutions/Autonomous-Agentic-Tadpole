@@ -47,7 +47,7 @@ pub struct ResolveQuery {
 }
 
 pub const MAX_CONTEXT_BUDGET: usize = 32_768;
-pub const MAX_GRAPH_NODES: usize = 20_000;
+pub const MAX_GRAPH_NODES: usize = crate::intelligence::graph::constants::MAX_NODES;
 
 /// GET /v1/intelligence/graph
 ///

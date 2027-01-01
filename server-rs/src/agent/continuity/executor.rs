@@ -234,14 +234,7 @@ async fn execute_job(state: Arc<AppState>, job: super::types::ScheduledJob) -> R
     )
     .await?;
 
-    record_job_tick(
-        &state.resources.pool,
-        &job.id,
-        &job.cron_expr,
-        success,
-        job.max_failures,
-    )
-    .await?;
+    record_job_tick(&state.resources.pool, &job.id, success).await?;
 
     // Emit WebSocket event
     state.emit_event(serde_json::json!({
