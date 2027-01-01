@@ -99,73 +99,188 @@ impl AgentRunner {
         Ok(format!("Peer review for [{}] submitted. Feedback: {}", request_id, feedback))
     }
 
-    /// Handles `archive_to_global_vault`: persists a mission nugget to the global swarm vault.
+    /// Handles `archive_to_global_vault`: persists a mission nugget to the durable local
+    /// institutional memory store (and optional LanceDB vector vault when enabled).
     pub(crate) async fn handle_archive_to_global_vault(
         &self,
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
-        ) -> Result<String, ToolExecutionError> {
-        let topic = fc.args.get("topic").and_then(|v| v.as_str()).unwrap_or("General");
-        tracing::info!("🏛️ [Global Vault] Agent {} archiving nugget on {}.", ctx.agent_id, topic);
-        #[cfg(feature = "vector-memory")]
-        {
-            let content = fc.args.get("content").and_then(|v| v.as_str()).unwrap_or("");
-            let api_key = ctx.model_config.api_key.clone().unwrap_or_else(|| {
-                self.state.registry.providers.get(&ctx.model_config.provider.to_string())
-                    .and_then(|p| p.api_key.clone())
-                    .unwrap_or_default()
-            });
-            let http_client = self.state.resources.http_client.clone();
-            let global_vault_path = self.state.base_dir.join("data/intelligence/global_vault.lance");
-
-            if let Ok(vec) = crate::agent::memory::get_gemini_embedding(&http_client, &api_key, content).await {
-                if let Ok(vault) = crate::agent::memory::VectorMemory::connect(&global_vault_path.to_string_lossy(), "global").await {
-                    let nugget_id = uuid::Uuid::new_v4().to_string();
-                    let nugget_text = format!("[Topic: {}] {}", topic, content);
-                    if let Ok(_) = vault.add_memory(&nugget_id, &nugget_text, &ctx.mission_id, vec).await {
-                        self.broadcast_agent(ctx, &format!("🏛️ Global Vault: nugget archived on {}", topic), "success");
-                        return Ok(format!("(GLOBAL ARCHIVE SUCCESS): Nugget on '{}' added to the swarm intelligence vault.", topic));
-                    }
-                }
-            }
+    ) -> Result<String, ToolExecutionError> {
+        let topic = fc
+            .args
+            .get("topic")
+            .and_then(|v| v.as_str())
+            .unwrap_or("General");
+        let content = fc
+            .args
+            .get("content")
+            .or_else(|| fc.args.get("finding"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if content.trim().is_empty() {
+            return Err(ToolExecutionError::Validation(
+                "archive_to_global_vault requires non-empty 'content'".to_string(),
+            ));
         }
 
-        Ok("(GLOBAL ARCHIVE FAILED): Ensure vector-memory is enabled and API keys are valid.".to_string())
-    }
+        tracing::info!(
+            "🏛️ [Global Vault] Agent {} archiving nugget on {}.",
+            ctx.agent_id,
+            topic
+        );
 
-    /// Handles `search_global_vault`: performs a semantic search across all mission histories.
-    pub(crate) async fn handle_search_global_vault(
-        &self,
-        ctx: &RunContext,
-        fc: &crate::agent::types::ToolCall,
-        ) -> Result<String, ToolExecutionError> {
-        let query = fc.args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-        tracing::info!("🏛️ [Global Vault] Agent {} searching global vault for: {}", ctx.agent_id, query);
+        let record_id = crate::services::rag_fusion::persist_local_institutional_memory(
+            &self.state.resources.pool,
+            &ctx.agent_id,
+            &ctx.mission_id,
+            topic,
+            content,
+        )
+        .await?;
 
+        #[allow(unused_mut)]
+        let mut vector_indexed = false;
         #[cfg(feature = "vector-memory")]
         {
             let api_key = ctx.model_config.api_key.clone().unwrap_or_else(|| {
-                self.state.registry.providers.get(&ctx.model_config.provider.to_string())
+                self.state
+                    .registry
+                    .providers
+                    .get(&ctx.model_config.provider.to_string())
                     .and_then(|p| p.api_key.clone())
                     .unwrap_or_default()
             });
-            let http_client = self.state.resources.http_client.clone();
-            let global_vault_path = self.state.base_dir.join("data/intelligence/global_vault.lance");
+            if !api_key.is_empty() {
+                let http_client = self.state.resources.http_client.clone();
+                let global_vault_path =
+                    self.state.base_dir.join("data/intelligence/global_vault.lance");
 
-            if let Ok(vec) = crate::agent::memory::get_gemini_embedding(&http_client, &api_key, query).await {
-                if let Ok(vault) = crate::agent::memory::VectorMemory::connect(&global_vault_path.to_string_lossy(), "global").await {
-                    if let Ok(results) = vault.search_knowledge(vec, 5).await {
-                        if results.is_empty() {
-                            return Ok(format!("(GLOBAL SEARCH): No relevant intelligence found for '{}'.", query));
-                        } else {
-                            return Ok(format!("(GLOBAL INTELLIGENCE RETRIEVED for '{}'):\n\n{}", query, results.join("\n\n----- \n\n")));
+                if let Ok(vec) =
+                    crate::agent::memory::get_gemini_embedding(&http_client, &api_key, content)
+                        .await
+                {
+                    if let Ok(vault) = crate::agent::memory::VectorMemory::connect(
+                        &global_vault_path.to_string_lossy(),
+                        "global",
+                    )
+                    .await
+                    {
+                        let nugget_text = format!("[Topic: {}] {}", topic, content);
+                        if vault
+                            .add_memory(&record_id, &nugget_text, &ctx.mission_id, vec)
+                            .await
+                            .is_ok()
+                        {
+                            vector_indexed = true;
                         }
                     }
                 }
             }
         }
 
-        Ok("(GLOBAL SEARCH FAILED): Ensure vector-memory is enabled and API keys are valid.".to_string())
+        self.broadcast_agent(
+            ctx,
+            &format!("🏛️ Global Vault: nugget archived on {}", topic),
+            "success",
+        );
+        let backend = if vector_indexed {
+            "durable local institutional memory + vector vault"
+        } else {
+            "durable local institutional memory (SQLite + Hybrid RAG)"
+        };
+        Ok(format!(
+            "(GLOBAL ARCHIVE SUCCESS): Nugget on '{}' persisted to {} (id: {}).",
+            topic, backend, record_id
+        ))
+    }
+
+    /// Handles `search_global_vault`: performs hybrid retrieval across durable local
+    /// institutional memory, BM25 docs/directives, TrustGraph, and optional LanceDB vectors.
+    pub(crate) async fn handle_search_global_vault(
+        &self,
+        ctx: &RunContext,
+        fc: &crate::agent::types::ToolCall,
+    ) -> Result<String, ToolExecutionError> {
+        let query = fc.args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+        tracing::info!(
+            "🏛️ [Global Vault] Agent {} searching global vault for: {}",
+            ctx.agent_id,
+            query
+        );
+
+        let mut entries: Vec<String> = Vec::new();
+
+        #[cfg(feature = "vector-memory")]
+        {
+            let api_key = ctx.model_config.api_key.clone().unwrap_or_else(|| {
+                self.state
+                    .registry
+                    .providers
+                    .get(&ctx.model_config.provider.to_string())
+                    .and_then(|p| p.api_key.clone())
+                    .unwrap_or_default()
+            });
+            if !api_key.is_empty() {
+                let http_client = self.state.resources.http_client.clone();
+                let global_vault_path =
+                    self.state.base_dir.join("data/intelligence/global_vault.lance");
+
+                if let Ok(vec) =
+                    crate::agent::memory::get_gemini_embedding(&http_client, &api_key, query).await
+                {
+                    if let Ok(vault) = crate::agent::memory::VectorMemory::connect(
+                        &global_vault_path.to_string_lossy(),
+                        "global",
+                    )
+                    .await
+                    {
+                        if let Ok(results) = vault.search_knowledge(vec, 5).await {
+                            for item in results {
+                                entries.push(format!("[vector] {}", item));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let local_hits = crate::services::rag_fusion::query_hybrid_local_memory(
+            &self.state.resources.pool,
+            &self.state.base_dir,
+            query,
+            None,
+            5,
+        )
+        .await;
+        for hit in local_hits {
+            if matches!(
+                crate::agent::sanitizer::Sanitizer::scan(&hit.content),
+                crate::agent::sanitizer::SanitizationResult::Alert(_)
+            ) {
+                continue;
+            }
+            let src = hit.sources.join("+");
+            let loc = hit
+                .relative_path
+                .as_deref()
+                .map(|p| format!(" ({})", p))
+                .unwrap_or_default();
+            entries.push(format!("[{}]{} {}: {}", src, loc, hit.title, hit.content));
+        }
+
+        if entries.is_empty() {
+            Ok(format!(
+                "(GLOBAL SEARCH): No relevant intelligence found for '{}'.",
+                query
+            ))
+        } else {
+            entries.truncate(8);
+            Ok(format!(
+                "(GLOBAL INTELLIGENCE RETRIEVED for '{}'):\n\n{}",
+                query,
+                entries.join("\n\n-----\n\n")
+            ))
+        }
     }
 }
 

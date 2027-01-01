@@ -360,7 +360,8 @@ impl OpenAIProvider {
             None
         };
 
-        // Bounded transient retry (HTTP 429 / 503) with capped Retry-After backoff
+        // Bounded rate-limit retry (HTTP 429) with capped Retry-After backoff;
+        // 503 fails fast so CascadeRouter / background workers handle failover deterministically.
         const MAX_TRANSIENT_RETRIES: u32 = 2;
         let mut attempt: u32 = 0;
         let res = loop {
@@ -396,7 +397,7 @@ impl OpenAIProvider {
             })?;
 
             let code = resp.status().as_u16();
-            if (code == 429 || code == 503) && attempt < MAX_TRANSIENT_RETRIES {
+            if code == 429 && attempt < MAX_TRANSIENT_RETRIES {
                 let retry_after_secs = resp
                     .headers()
                     .get(header::RETRY_AFTER)

@@ -63,8 +63,9 @@ pub struct ResourceHub {
     /// @state: Deferred
     pub identity_context: OnceCell<String>,
     /// Global long-term memory context loaded from `directives/LONG_TERM_MEMORY.md`.
+    /// Cached with file mtime validation so Agent 99 post-mission updates hot-reload automatically.
     /// @state: Deferred
-    pub memory_context: OnceCell<String>,
+    pub memory_context: RwLock<Option<(Option<std::time::SystemTime>, String)>>,
     /// High-performance vector storage engine for long-term RAG.
     /// @state: Deferred
     #[cfg(feature = "vector-memory")]
@@ -238,20 +239,35 @@ impl ResourceHub {
         Ok(identity.clone())
     }
 
-    /// Lazily initializes and returns the long-term memory context.
+    /// Lazily loads and returns the long-term memory context, automatically reloading
+    /// whenever `directives/LONG_TERM_MEMORY.md` changes on disk (mtime check).
     pub async fn get_memory_context(&self) -> Result<String, crate::error::AppError> {
-        if self.memory_context.get().is_none() {
-            self.set_subsystem_status("Memory", SubsystemStatus::Warming(0.0));
+        let path = self.base_dir.join("directives/LONG_TERM_MEMORY.md");
+        let current_mtime = tokio::fs::metadata(&path)
+            .await
+            .ok()
+            .and_then(|meta| meta.modified().ok());
+
+        {
+            let guard = self.memory_context.read();
+            if let Some((cached_mtime, cached_content)) = guard.as_ref() {
+                if current_mtime.is_some() && *cached_mtime == current_mtime {
+                    return Ok(cached_content.clone());
+                }
+            } else {
+                self.set_subsystem_status("Memory", SubsystemStatus::Warming(0.0));
+            }
         }
-        let memory = self
-            .memory_context
-            .get_or_try_init(|| async {
-                let path = self.base_dir.join("directives/LONG_TERM_MEMORY.md");
-                tokio::fs::read_to_string(path).await.map_err(crate::error::AppError::Io)
-            })
-            .await?;
+
+        let memory = tokio::fs::read_to_string(&path)
+            .await
+            .map_err(crate::error::AppError::Io)?;
+        {
+            let mut guard = self.memory_context.write();
+            *guard = Some((current_mtime, memory.clone()));
+        }
         self.set_subsystem_status("Memory", SubsystemStatus::Ready);
-        Ok(memory.clone())
+        Ok(memory)
     }
 
     /// Lazily initializes and returns the vector memory engine (Phase 3).

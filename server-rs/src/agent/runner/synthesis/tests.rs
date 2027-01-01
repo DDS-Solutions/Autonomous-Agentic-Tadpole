@@ -287,7 +287,7 @@ mod suite {
                 symbol_graph: tokio::sync::OnceCell::new(),
                 tokenizer_bpe: tokio::sync::OnceCell::new(),
                 identity_context: tokio::sync::OnceCell::new(),
-                memory_context: tokio::sync::OnceCell::new(),
+                memory_context: parking_lot::RwLock::new(None),
                 knowledge_store: tokio::sync::OnceCell::new(),
                 rate_limiters: dashmap::DashMap::new(),
                 initialization_registry: dashmap::DashMap::new(),

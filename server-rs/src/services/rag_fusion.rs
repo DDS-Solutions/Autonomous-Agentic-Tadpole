@@ -10,8 +10,442 @@
 //! - **Failure Path**: Score tie resolution, empty candidate lists, or identifier collisions.
 //! - **Telemetry Link**: Search `[rag_fusion]` in tracing logs.
 
+use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
+
+type Bm25CacheEntry = (
+    Instant,
+    Arc<crate::services::bm25_memory::Bm25MemoryEngine>,
+);
+
+static BM25_ENGINE_CACHE: Lazy<RwLock<HashMap<PathBuf, Bm25CacheEntry>>> =
+    Lazy::new(|| RwLock::new(HashMap::new()));
+
+/// Returns a cached, base_dir-keyed zero-cloud BM25 memory engine over
+/// `.agent/memory`, `directives`, `docs`, and `execution`.
+pub async fn get_or_create_bm25_engine(
+    base_dir: &Path,
+) -> Arc<crate::services::bm25_memory::Bm25MemoryEngine> {
+    const TTL: Duration = Duration::from_secs(60);
+    const MAX_CACHE_ENTRIES: usize = 16;
+    let key = base_dir.to_path_buf();
+
+    {
+        let read_guard = BM25_ENGINE_CACHE.read().await;
+        if let Some((created_at, engine)) = read_guard.get(&key) {
+            if created_at.elapsed() < TTL {
+                return Arc::clone(engine);
+            }
+        }
+    }
+
+    let mut write_guard = BM25_ENGINE_CACHE.write().await;
+    if let Some((created_at, engine)) = write_guard.get(&key) {
+        if created_at.elapsed() < TTL {
+            return Arc::clone(engine);
+        }
+    }
+
+    if write_guard.len() >= MAX_CACHE_ENTRIES {
+        write_guard.retain(|_, (created_at, _)| created_at.elapsed() < TTL);
+        if write_guard.len() >= MAX_CACHE_ENTRIES {
+            if let Some(oldest_key) = write_guard
+                .iter()
+                .min_by_key(|(_, (ts, _))| *ts)
+                .map(|(k, _)| k.clone())
+            {
+                write_guard.remove(&oldest_key);
+            }
+        }
+    }
+
+    let root_dirs = vec![
+        base_dir.join(".agent").join("memory"),
+        base_dir.join("directives"),
+        base_dir.join("docs"),
+        base_dir.join("execution"),
+    ];
+    let engine = Arc::new(crate::services::bm25_memory::Bm25MemoryEngine::new(
+        root_dirs,
+    ));
+    write_guard.insert(key, (Instant::now(), Arc::clone(&engine)));
+    engine
+}
+
+/// Extracts up to 4 normalized significant search tokens for parameterized SQLite LIKE queries.
+pub(crate) fn extract_search_tokens(query: &str) -> Vec<String> {
+    const STOPWORDS: &[&str] = &[
+        "the", "and", "for", "with", "that", "this", "from", "into", "what", "when", "where",
+        "how", "why", "are", "was", "were", "have", "has", "had", "not", "but", "can", "will",
+    ];
+    let mut tokens = Vec::new();
+    for raw in query
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+    {
+        if raw.len() >= 3 && !STOPWORDS.contains(&raw) && !tokens.iter().any(|t| t == raw) {
+            tokens.push(raw.to_string());
+            if tokens.len() >= 4 {
+                break;
+            }
+        }
+    }
+    if tokens.is_empty() {
+        let trimmed = query.trim().to_lowercase();
+        if !trimmed.is_empty() {
+            tokens.push(trimmed);
+        }
+    }
+    tokens
+}
+
+fn escape_like_pattern(token: &str) -> String {
+    let escaped = token
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{}%", escaped)
+}
+
+/// Executes zero-cloud Hybrid RAG retrieval for default local/sandbox builds by fusing:
+/// 1. BM25 lexical search across `.agent/memory`, `directives`, `docs`, and `execution`
+/// 2. TrustGraph SQLite `graph_entities` lookup
+/// 3. Local SQLite institutional & mission memory (`knowledge_store_meta`, `fallback_memories`, `swarm_context`)
+///
+/// All SQL lookups use parameterized 4-slot LIKE filters (zero SQL interpolation).
+pub async fn query_hybrid_local_memory(
+    pool: &SqlitePool,
+    base_dir: &Path,
+    query: &str,
+    mission_id: Option<&str>,
+    top_k: usize,
+) -> Vec<FusedSearchResult> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() || top_k == 0 {
+        return Vec::new();
+    }
+
+    let top_k = top_k.clamp(1, 100);
+    let candidate_limit = (top_k * 2) as i64;
+    let tokens = extract_search_tokens(trimmed);
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+
+    let p1 = tokens.first().map(|t| escape_like_pattern(t));
+    let p2 = tokens.get(1).map(|t| escape_like_pattern(t));
+    let p3 = tokens.get(2).map(|t| escape_like_pattern(t));
+    let p4 = tokens.get(3).map(|t| escape_like_pattern(t));
+
+    // 1. BM25 Lexical Retrieval
+    let bm25_engine = get_or_create_bm25_engine(base_dir).await;
+    let bm25_hits = bm25_engine.search(trimmed, top_k * 2);
+    let bm25_candidates: Vec<RagCandidate> = bm25_hits
+        .into_iter()
+        .map(|hit| RagCandidate {
+            id: hit.file_path,
+            title: hit.title,
+            content: hit.snippet,
+            relative_path: Some(hit.relative_path),
+            source: "bm25".to_string(),
+            metadata: None,
+        })
+        .collect();
+
+    // 2. TrustGraph Entity Retrieval
+    let graph_rows = sqlx::query(
+        r#"SELECT id, name, type, description
+           FROM graph_entities
+           WHERE (?1 IS NOT NULL AND (lower(name) LIKE ?1 ESCAPE '\' OR lower(COALESCE(description, '')) LIKE ?1 ESCAPE '\'))
+              OR (?2 IS NOT NULL AND (lower(name) LIKE ?2 ESCAPE '\' OR lower(COALESCE(description, '')) LIKE ?2 ESCAPE '\'))
+              OR (?3 IS NOT NULL AND (lower(name) LIKE ?3 ESCAPE '\' OR lower(COALESCE(description, '')) LIKE ?3 ESCAPE '\'))
+              OR (?4 IS NOT NULL AND (lower(name) LIKE ?4 ESCAPE '\' OR lower(COALESCE(description, '')) LIKE ?4 ESCAPE '\'))
+           LIMIT ?5"#,
+    )
+    .bind(&p1)
+    .bind(&p2)
+    .bind(&p3)
+    .bind(&p4)
+    .bind(candidate_limit)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    let graph_candidates: Vec<RagCandidate> = graph_rows
+        .into_iter()
+        .map(|row| {
+            let id: String = row.try_get("id").unwrap_or_default();
+            let name: String = row.try_get("name").unwrap_or_default();
+            let node_type: String = row.try_get("type").unwrap_or_else(|_| "entity".to_string());
+            let desc: Option<String> = row.try_get("description").ok().flatten();
+            RagCandidate {
+                id,
+                title: format!("[{}] {}", node_type, name),
+                content: desc.unwrap_or_default(),
+                relative_path: None,
+                source: "trustgraph".to_string(),
+                metadata: Some(serde_json::json!({"type": node_type})),
+            }
+        })
+        .collect();
+
+    // 3. Durable Local Institutional + Mission Memory (IKS + fallback_memories + swarm_context)
+    let mut local_memory_candidates: Vec<(usize, RagCandidate)> = Vec::new();
+    let count_token_hits = |text: &str| -> usize {
+        let lower = text.to_lowercase();
+        tokens.iter().filter(|t| lower.contains(t.as_str())).count()
+    };
+
+    // 3a. Institutional Knowledge Store (SQLite `knowledge_store_meta`)
+    let iks_rows = sqlx::query(
+        r#"SELECT id, topic, title, text, confidence, human_confirmed
+           FROM knowledge_store_meta
+           WHERE (ttl IS NULL OR ttl > unixepoch())
+             AND (
+                 (?1 IS NOT NULL AND (lower(text) LIKE ?1 ESCAPE '\' OR lower(topic) LIKE ?1 ESCAPE '\' OR lower(COALESCE(title, '')) LIKE ?1 ESCAPE '\'))
+              OR (?2 IS NOT NULL AND (lower(text) LIKE ?2 ESCAPE '\' OR lower(topic) LIKE ?2 ESCAPE '\' OR lower(COALESCE(title, '')) LIKE ?2 ESCAPE '\'))
+              OR (?3 IS NOT NULL AND (lower(text) LIKE ?3 ESCAPE '\' OR lower(topic) LIKE ?3 ESCAPE '\' OR lower(COALESCE(title, '')) LIKE ?3 ESCAPE '\'))
+              OR (?4 IS NOT NULL AND (lower(text) LIKE ?4 ESCAPE '\' OR lower(topic) LIKE ?4 ESCAPE '\' OR lower(COALESCE(title, '')) LIKE ?4 ESCAPE '\'))
+             )
+           ORDER BY human_confirmed DESC, confidence DESC, updated_at DESC
+           LIMIT ?5"#,
+    )
+    .bind(&p1)
+    .bind(&p2)
+    .bind(&p3)
+    .bind(&p4)
+    .bind(candidate_limit)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    for row in iks_rows {
+        let id: String = row.try_get("id").unwrap_or_default();
+        let topic: String = row.try_get("topic").unwrap_or_else(|_| "general".to_string());
+        let title: Option<String> = row.try_get("title").ok().flatten();
+        let text: String = row.try_get("text").unwrap_or_default();
+        let display_title = title.unwrap_or_else(|| format!("IKS: {}", topic));
+        let score_boost = count_token_hits(&format!("{} {} {}", topic, display_title, text)) + 1;
+        local_memory_candidates.push((
+            score_boost,
+            RagCandidate {
+                id: format!("iks:{}", id),
+                title: display_title,
+                content: text,
+                relative_path: None,
+                source: "iks".to_string(),
+                metadata: Some(serde_json::json!({"topic": topic})),
+            },
+        ));
+    }
+
+    // 3b. SQLite `fallback_memories`
+    let mem_rows = sqlx::query(
+        r#"SELECT id, text, mission_id
+           FROM fallback_memories
+           WHERE (?1 IS NOT NULL AND lower(text) LIKE ?1 ESCAPE '\')
+              OR (?2 IS NOT NULL AND lower(text) LIKE ?2 ESCAPE '\')
+              OR (?3 IS NOT NULL AND lower(text) LIKE ?3 ESCAPE '\')
+              OR (?4 IS NOT NULL AND lower(text) LIKE ?4 ESCAPE '\')
+           ORDER BY created_at DESC
+           LIMIT ?5"#,
+    )
+    .bind(&p1)
+    .bind(&p2)
+    .bind(&p3)
+    .bind(&p4)
+    .bind(candidate_limit)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    for row in mem_rows {
+        let id: String = row.try_get("id").unwrap_or_default();
+        let text: String = row.try_get("text").unwrap_or_default();
+        let row_mission: Option<String> = row.try_get("mission_id").ok().flatten();
+        let mission_boost = usize::from(
+            mission_id.is_some() && row_mission.as_deref() == mission_id,
+        );
+        let score_boost = count_token_hits(&text) + mission_boost;
+        local_memory_candidates.push((
+            score_boost,
+            RagCandidate {
+                id,
+                title: "Memory Record".to_string(),
+                content: text,
+                relative_path: None,
+                source: "sqlite_memory".to_string(),
+                metadata: row_mission.map(|m| serde_json::json!({"mission_id": m})),
+            },
+        ));
+    }
+
+    // 3c. SQLite `swarm_context` (shared mission findings)
+    let swarm_rows = sqlx::query(
+        r#"SELECT id, mission_id, agent_id, topic, finding
+           FROM swarm_context
+           WHERE (?1 IS NOT NULL AND (lower(topic) LIKE ?1 ESCAPE '\' OR lower(finding) LIKE ?1 ESCAPE '\'))
+              OR (?2 IS NOT NULL AND (lower(topic) LIKE ?2 ESCAPE '\' OR lower(finding) LIKE ?2 ESCAPE '\'))
+              OR (?3 IS NOT NULL AND (lower(topic) LIKE ?3 ESCAPE '\' OR lower(finding) LIKE ?3 ESCAPE '\'))
+              OR (?4 IS NOT NULL AND (lower(topic) LIKE ?4 ESCAPE '\' OR lower(finding) LIKE ?4 ESCAPE '\'))
+           ORDER BY timestamp DESC
+           LIMIT ?5"#,
+    )
+    .bind(&p1)
+    .bind(&p2)
+    .bind(&p3)
+    .bind(&p4)
+    .bind(candidate_limit)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    for row in swarm_rows {
+        let id: String = row.try_get("id").unwrap_or_default();
+        let row_mission: String = row.try_get("mission_id").unwrap_or_default();
+        let agent_id: String = row.try_get("agent_id").unwrap_or_default();
+        let topic: String = row.try_get("topic").unwrap_or_else(|_| "General".to_string());
+        let finding: String = row.try_get("finding").unwrap_or_default();
+        let mission_boost = usize::from(mission_id == Some(row_mission.as_str())) * 2;
+        let score_boost = count_token_hits(&format!("{} {}", topic, finding)) + mission_boost;
+        local_memory_candidates.push((
+            score_boost,
+            RagCandidate {
+                id: format!("swarm:{}", id),
+                title: format!("[Swarm: {}]", topic),
+                content: finding,
+                relative_path: None,
+                source: "swarm_context".to_string(),
+                metadata: Some(serde_json::json!({
+                    "mission_id": row_mission,
+                    "agent_id": agent_id,
+                    "topic": topic
+                })),
+            },
+        ));
+    }
+
+    local_memory_candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    let ranked_local_memory: Vec<RagCandidate> = local_memory_candidates
+        .into_iter()
+        .take(top_k * 2)
+        .map(|(_, c)| c)
+        .collect();
+
+    fuse_search_results(
+        &ranked_local_memory,
+        &bm25_candidates,
+        &graph_candidates,
+        &RagEngineWeights::default(),
+        top_k,
+    )
+}
+
+/// Persists an institutional memory nugget into durable local SQLite storage with
+/// zero cloud dependencies and strict foreign-key safety (`fallback_memories` is
+/// only written when `agent_id` exists in `agents`).
+pub async fn persist_local_institutional_memory(
+    pool: &SqlitePool,
+    agent_id: &str,
+    mission_id: &str,
+    topic: &str,
+    content: &str,
+) -> Result<String, crate::error::AppError> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return Err(crate::error::AppError::BadRequest(
+            "Cannot archive empty institutional memory content".to_string(),
+        ));
+    }
+
+    let safe_topic = if topic.trim().is_empty() {
+        "general".to_string()
+    } else {
+        topic.trim().to_lowercase()
+    };
+    let nugget_text = format!("[Topic: {}] {}", topic.trim(), trimmed);
+    let content_hash = crate::agent::knowledge_store::KnowledgeStore::sha256_hash(&nugget_text);
+    let now_unix = chrono::Utc::now().timestamp();
+    let entry_id = uuid::Uuid::new_v4().to_string();
+
+    // 1. Primary durable local store: `knowledge_store_meta` (SHA-256 deduplicated, no agents FK)
+    let existing_id: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM knowledge_store_meta WHERE content_hash = ?1 LIMIT 1",
+    )
+    .bind(&content_hash)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    let final_id = if let Some(existing) = existing_id {
+        let _ = sqlx::query(
+            "UPDATE knowledge_store_meta SET updated_at = ?1, access_count = access_count + 1 WHERE id = ?2",
+        )
+        .bind(now_unix)
+        .bind(&existing)
+        .execute(pool)
+        .await;
+        existing
+    } else {
+        let ttl = crate::agent::knowledge_store::KnowledgeStore::compute_ttl(false, None, now_unix);
+        let iks_insert = sqlx::query(
+            r#"INSERT INTO knowledge_store_meta
+               (id, text, content_hash, topic, source_agent_id, confidence, ttl, human_confirmed,
+                created_at, updated_at, concept_type, title)
+               VALUES (?1, ?2, ?3, ?4, ?5, 1.0, ?6, 0, ?7, ?7, 'mission_nugget', ?8)"#,
+        )
+        .bind(&entry_id)
+        .bind(&nugget_text)
+        .bind(&content_hash)
+        .bind(&safe_topic)
+        .bind(agent_id)
+        .bind(ttl)
+        .bind(now_unix)
+        .bind(format!("Vault: {}", topic.trim()))
+        .execute(pool)
+        .await;
+
+        if let Err(err) = iks_insert {
+            tracing::debug!(
+                "[rag_fusion] knowledge_store_meta write skipped ({}); continuing with fallback_memories",
+                err
+            );
+        }
+        entry_id.clone()
+    };
+
+    // 2. Secondary agent-scoped mirror in `fallback_memories` ONLY when `agent_id` exists in `agents`
+    //    (honors `FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE`).
+    let agent_exists: bool = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM agents WHERE id = ?1",
+    )
+    .bind(agent_id)
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0)
+        > 0;
+
+    if agent_exists {
+        let _ = sqlx::query(
+            "INSERT INTO fallback_memories (id, agent_id, text, mission_id) VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(agent_id)
+        .bind(&nugget_text)
+        .bind(mission_id)
+        .execute(pool)
+        .await;
+    }
+
+    Ok(final_id)
+}
 
 /// A retrieval candidate from an individual search engine.
 #[derive(Debug, Clone, Serialize, Deserialize)]

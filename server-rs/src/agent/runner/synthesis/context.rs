@@ -318,8 +318,9 @@ impl AgentRunner {
         }
     }
 
-    /// Performs semantic search across the global swarm intelligence vault,
-    /// bounding the query logging to debug level and fencing untrusted vault contents.
+    /// Performs hybrid intelligence retrieval across the swarm vault (optional LanceDB
+    /// vector store + always-available zero-cloud Hybrid RRF over BM25, TrustGraph, IKS,
+    /// and SQLite mission memories), sanitizing and fencing untrusted contents.
     pub(crate) async fn gather_global_intelligence(
         &self,
         ctx: &RunContext,
@@ -331,6 +332,8 @@ impl AgentRunner {
             query.len()
         );
 
+        let mut snippets: Vec<String> = Vec::new();
+
         #[cfg(feature = "vector-memory")]
         {
             let api_key = ctx.model_config.api_key.clone().unwrap_or_else(|| {
@@ -341,20 +344,73 @@ impl AgentRunner {
                     .and_then(|p| p.api_key.clone())
                     .unwrap_or_default()
             });
-            let http_client = self.state.resources.http_client.clone();
-
-            let vec =
-                crate::agent::memory::get_gemini_embedding(&http_client, &api_key, query).await?;
-            let vault = self.state.resources.get_swarm_vault().await?;
-            let results = vault.search_knowledge(vec, 3).await?;
-
-            if !results.is_empty() {
-                let formatted = format!(
-                    "Relevant global intelligence retrieved:\n- {}",
-                    results.join("\n- ")
-                );
-                return Ok(self.fence_untrusted_data("global_vault", &formatted));
+            if !api_key.is_empty() {
+                let http_client = self.state.resources.http_client.clone();
+                if let Ok(vec) =
+                    crate::agent::memory::get_gemini_embedding(&http_client, &api_key, query).await
+                {
+                    if let Ok(vault) = self.state.resources.get_swarm_vault().await {
+                        if let Ok(results) = vault.search_knowledge(vec, 3).await {
+                            for item in results {
+                                if !matches!(
+                                    crate::agent::sanitizer::Sanitizer::scan(&item),
+                                    crate::agent::sanitizer::SanitizationResult::Alert(_)
+                                ) {
+                                    snippets.push(format!("[vector] {}", item));
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+
+        // Always-on zero-cloud Hybrid RAG Triad (BM25 + TrustGraph + SQLite IKS/Swarm/Fallback)
+        if snippets.len() < 3 {
+            let local_hits = crate::services::rag_fusion::query_hybrid_local_memory(
+                &self.state.resources.pool,
+                &self.state.base_dir,
+                query,
+                Some(&ctx.mission_id),
+                3,
+            )
+            .await;
+
+            for hit in local_hits {
+                if snippets.len() >= 4 {
+                    break;
+                }
+                if matches!(
+                    crate::agent::sanitizer::Sanitizer::scan(&hit.content),
+                    crate::agent::sanitizer::SanitizationResult::Alert(_)
+                ) {
+                    tracing::warn!(
+                        "🛡️ [Global Intelligence] Skipped tainted hybrid RAG hit '{}'",
+                        hit.id
+                    );
+                    continue;
+                }
+                let src = hit.sources.join("+");
+                let loc = hit
+                    .relative_path
+                    .as_deref()
+                    .map(|p| format!(" ({})", p))
+                    .unwrap_or_default();
+                let preview = if hit.content.len() > 280 {
+                    format!("{}...", &hit.content[..hit.content.floor_char_boundary(280)])
+                } else {
+                    hit.content
+                };
+                snippets.push(format!("[{}]{} {}: {}", src, loc, hit.title, preview));
+            }
+        }
+
+        if !snippets.is_empty() {
+            let formatted = format!(
+                "Relevant global intelligence retrieved:\n- {}",
+                snippets.join("\n- ")
+            );
+            return Ok(self.fence_untrusted_data("global_vault", &formatted));
         }
 
         Ok("No relevant global intelligence found in the vault.".to_string())

@@ -330,7 +330,7 @@ impl AppState {
                 symbol_graph: OnceCell::new(),
                 tokenizer_bpe: OnceCell::new(),
                 identity_context: OnceCell::new(),
-                memory_context: OnceCell::new(),
+                memory_context: RwLock::new(None),
                 knowledge_store: OnceCell::new(),
                 #[cfg(feature = "vector-memory")]
                 vector_memory: OnceCell::new(),
@@ -529,7 +529,7 @@ impl Default for AppState {
             symbol_graph: OnceCell::new(),
             tokenizer_bpe: OnceCell::new(),
             identity_context: OnceCell::new(),
-            memory_context: OnceCell::new(),
+            memory_context: RwLock::new(None),
             knowledge_store: OnceCell::new(),
             #[cfg(feature = "vector-memory")]
             vector_memory: OnceCell::new(),

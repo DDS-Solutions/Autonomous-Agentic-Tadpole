@@ -93,6 +93,40 @@ impl AgentRunner {
         }
 
         if results_text.is_empty() {
+            let hybrid_hits = crate::services::rag_fusion::query_hybrid_local_memory(
+                &self.state.resources.pool,
+                &self.state.base_dir,
+                query,
+                Some(&ctx.mission_id),
+                5,
+            )
+            .await;
+
+            for (i, hit) in hybrid_hits.into_iter().enumerate() {
+                if matches!(
+                    crate::agent::sanitizer::Sanitizer::scan(&hit.content),
+                    crate::agent::sanitizer::SanitizationResult::Alert(_)
+                ) {
+                    continue;
+                }
+                let src = hit.sources.join("+");
+                let loc = hit
+                    .relative_path
+                    .as_deref()
+                    .map(|p| format!(" ({})", p))
+                    .unwrap_or_default();
+                results_text.push_str(&format!(
+                    "[Result {} | {}]{} {}: {}\n",
+                    i + 1,
+                    src,
+                    loc,
+                    hit.title,
+                    hit.content
+                ));
+            }
+        }
+
+        if results_text.is_empty() {
             let lower_query = query.to_lowercase();
             let is_financial = lower_query.contains("budget")
                 || lower_query.contains("cost")
@@ -100,9 +134,9 @@ impl AgentRunner {
                 || lower_query.contains("usd");
 
             let hint = if is_financial {
-                "HINT: This query appears to relate to live financial metrics. Vector RAG only contains static shared findings. Use 'get_agent_metrics' to see your own current budget/costs, or 'query_financial_logs' to review overall mission history."
+                "HINT: This query appears to relate to live financial metrics. Local/vector RAG only contains persisted knowledge & findings. Use 'get_agent_metrics' to see your own current budget/costs, or 'query_financial_logs' to review overall mission history."
             } else {
-                "This query might be reference a physical file or keyword in the workspace. Since you have technical tools, you should now use 'list_files' or 'grep_search' to locate the target and then 'read_file' or 'read_codebase_file' to inspect it directly."
+                "This query might reference a physical source file or symbol in the workspace. Use 'list_files' or 'grep_search' to locate the target and then 'read_file' or 'read_codebase_file' to inspect it directly."
             };
 
             Ok(format!(

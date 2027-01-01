@@ -224,44 +224,6 @@ pub struct Bm25SearchQuery {
     pub top_k: Option<usize>,
 }
 
-use once_cell::sync::Lazy;
-use tokio::sync::RwLock;
-
-type Bm25CacheEntry = (std::time::Instant, Arc<crate::services::bm25_memory::Bm25MemoryEngine>);
-
-static BM25_CACHE: Lazy<RwLock<Option<Bm25CacheEntry>>> =
-    Lazy::new(|| RwLock::new(None));
-
-async fn get_or_create_bm25_engine(base_dir: &std::path::Path) -> Arc<crate::services::bm25_memory::Bm25MemoryEngine> {
-    const TTL: std::time::Duration = std::time::Duration::from_secs(60);
-    {
-        let read_guard = BM25_CACHE.read().await;
-        if let Some((created_at, engine)) = &*read_guard {
-            if created_at.elapsed() < TTL {
-                return Arc::clone(engine);
-            }
-        }
-    }
-
-    let mut write_guard = BM25_CACHE.write().await;
-    if let Some((created_at, engine)) = &*write_guard {
-        if created_at.elapsed() < TTL {
-            return Arc::clone(engine);
-        }
-    }
-
-    let root_dirs = vec![
-        base_dir.join(".agent").join("memory"),
-        base_dir.join("directives"),
-        base_dir.join("docs"),
-        base_dir.join("execution"),
-    ];
-
-    let engine = Arc::new(crate::services::bm25_memory::Bm25MemoryEngine::new(root_dirs));
-    *write_guard = Some((std::time::Instant::now(), Arc::clone(&engine)));
-    engine
-}
-
 /// GET /v1/memory/search/bm25
 ///
 /// Fast, zero-cloud keyword search against the local memory palace, directives,
@@ -272,7 +234,7 @@ pub async fn bm25_search_handler(
     Query(query): Query<Bm25SearchQuery>,
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AppError> {
-    let engine = get_or_create_bm25_engine(&state.base_dir).await;
+    let engine = crate::services::rag_fusion::get_or_create_bm25_engine(&state.base_dir).await;
     let results = engine.search(&query.q, query.top_k.unwrap_or(10));
 
     Ok((
@@ -295,109 +257,21 @@ pub struct HybridSearchQuery {
 
 /// GET /v1/memory/search/hybrid
 ///
-/// Executes concurrent Hybrid RAG Triad retrieval (BM25 + TrustGraph + Vector/Fallback)
+/// Executes concurrent Hybrid RAG Triad retrieval (BM25 + TrustGraph + Local/Vector Memory)
 /// and fuses results via Reciprocal Rank Fusion (RRF).
 pub async fn hybrid_rag_search_handler(
     Query(query): Query<HybridSearchQuery>,
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AppError> {
-    use crate::services::rag_fusion::{RagCandidate, RagEngineWeights, fuse_search_results};
     let top_k = query.top_k.unwrap_or(10).clamp(1, 100);
-    let weights = RagEngineWeights::default();
-
-    if query.q.trim().is_empty() {
-        return Ok((
-            StatusCode::OK,
-            Json(serde_json::json!({
-                "status": "success",
-                "query": query.q,
-                "count": 0,
-                "results": []
-            })),
-        ));
-    }
-
-    // 1. BM25 Retrieval (using cached engine)
-    let bm25_engine = get_or_create_bm25_engine(&state.base_dir).await;
-    let bm25_hits = bm25_engine.search(&query.q, top_k * 2);
-    let bm25_candidates: Vec<RagCandidate> = bm25_hits
-        .into_iter()
-        .map(|hit| RagCandidate {
-            id: hit.file_path,
-            title: hit.title,
-            content: hit.snippet,
-            relative_path: Some(hit.relative_path),
-            source: "bm25".to_string(),
-            metadata: None,
-        })
-        .collect();
-
-    // 2. TrustGraph Retrieval
-    let search_pattern = format!("%{}%", query.q);
-    let graph_rows = match sqlx::query(
-        "SELECT id, name, type, description FROM graph_entities WHERE name LIKE ? OR description LIKE ? LIMIT ?"
+    let fused = crate::services::rag_fusion::query_hybrid_local_memory(
+        &state.resources.pool,
+        &state.base_dir,
+        &query.q,
+        query.mission_id.as_deref(),
+        top_k,
     )
-    .bind(&search_pattern)
-    .bind(&search_pattern)
-    .bind((top_k * 2) as i64)
-    .fetch_all(&state.resources.pool)
-    .await {
-        Ok(rows) => rows,
-        Err(err) => {
-            tracing::warn!("⚠️ [HybridRAG] Failed to query graph_entities for TrustGraph retrieval: {}", err);
-            Vec::new()
-        }
-    };
-
-    let graph_candidates: Vec<RagCandidate> = graph_rows
-        .into_iter()
-        .map(|row| {
-            use sqlx::Row;
-            let id: String = row.get("id");
-            let name: String = row.get("name");
-            let node_type: String = row.get("type");
-            let desc: Option<String> = row.get("description");
-            RagCandidate {
-                id: id.clone(),
-                title: format!("[{}] {}", node_type, name),
-                content: desc.unwrap_or_default(),
-                relative_path: None,
-                source: "trustgraph".to_string(),
-                metadata: Some(serde_json::json!({"type": node_type})),
-            }
-        })
-        .collect();
-
-    // 3. Fallback / Vector Memories Retrieval
-    let mem_rows = sqlx::query(
-        "SELECT id, text, mission_id FROM fallback_memories WHERE text LIKE ? ORDER BY created_at DESC LIMIT ?"
-    )
-    .bind(&search_pattern)
-    .bind((top_k * 2) as i64)
-    .fetch_all(&state.resources.pool)
-    .await
-    .unwrap_or_default();
-
-    let vector_candidates: Vec<RagCandidate> = mem_rows
-        .into_iter()
-        .map(|row| {
-            use sqlx::Row;
-            let id: String = row.get("id");
-            let text: String = row.get("text");
-            let mission_id: Option<String> = row.get("mission_id");
-            RagCandidate {
-                id,
-                title: "Memory Record".to_string(),
-                content: text,
-                relative_path: None,
-                source: "vector".to_string(),
-                metadata: mission_id.map(|m| serde_json::json!({"mission_id": m})),
-            }
-        })
-        .collect();
-
-    // 4. Fuse with Reciprocal Rank Fusion
-    let fused = fuse_search_results(&vector_candidates, &bm25_candidates, &graph_candidates, &weights, top_k);
+    .await;
 
     Ok((
         StatusCode::OK,

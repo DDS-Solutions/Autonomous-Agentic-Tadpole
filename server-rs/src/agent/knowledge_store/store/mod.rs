@@ -23,7 +23,9 @@ use super::types::{
 
 pub struct KnowledgeStore {
     pub(crate) pool: SqlitePool,
+    #[cfg_attr(not(feature = "vector-memory"), allow(dead_code))]
     pub(crate) privacy_mode: bool,
+    #[cfg_attr(not(feature = "vector-memory"), allow(dead_code))]
     pub(crate) google_api_key: Option<String>,
     #[cfg(feature = "vector-memory")]
     pub(crate) lance: tokio::sync::OnceCell<Arc<crate::agent::memory::VectorMemory>>,
@@ -80,11 +82,12 @@ impl KnowledgeStore {
         req: AddKnowledgeRequest,
         http_client: reqwest::Client,
     ) -> Result<KnowledgeEntry, AppError> {
-        // ── Privacy guard ──────────────────────────────────────────────────
+        // ── Privacy guard (only needed when cloud embeddings are enabled) ──
+        #[cfg(feature = "vector-memory")]
         if self.privacy_mode {
             tracing::warn!(
                 topic = %req.topic,
-                "[IKS] PRIVACY_MODE active — skipping knowledge store write"
+                "[IKS] PRIVACY_MODE active — skipping cloud-embedded knowledge store write"
             );
             return Err(AppError::InternalServerError(
                 "[IKS] Writes require cloud embedding (PRIVACY_MODE=true)".to_string(),

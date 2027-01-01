@@ -203,6 +203,29 @@ impl AgentRunner {
                 }
             }
 
+            // Persist a concise completion summary into durable local institutional memory
+            let summary_nugget = if report.len() > 1500 {
+                format!("{}...", &report[..report.floor_char_boundary(1500)])
+            } else {
+                report.to_string()
+            };
+            let archive_topic = format!("mission-{}", ctx.mission_id);
+            if let Err(err) = crate::services::rag_fusion::persist_local_institutional_memory(
+                &self.state.resources.pool,
+                &ctx.agent_id,
+                &ctx.mission_id,
+                &archive_topic,
+                &summary_nugget,
+            )
+            .await
+            {
+                tracing::debug!(
+                    "[Mission] Local institutional archive skipped for {}: {}",
+                    ctx.mission_id,
+                    err
+                );
+            }
+
             crate::agent::mission::update_mission(
                 &self.state.resources.pool,
                 &ctx.mission_id,
@@ -215,15 +238,21 @@ impl AgentRunner {
                 &format!("✅ Mission {} COMPLETED and archived.", ctx.mission_id),
                 "success",
             );
+            #[cfg(feature = "vector-memory")]
+            let archive_backend = "long-term vector and durable local institutional memory";
+            #[cfg(not(feature = "vector-memory"))]
+            let archive_backend =
+                "durable local institutional memory (SQLite + Hybrid BM25/TrustGraph)";
+
             // 🛡️ [Harden Phase 4: Clean Delivery]
             // We strip previous turn noise to provide a clear, professional final report.
             Ok(format!(
                 "🏁 **MISSION ARCHIVE REPORT**\n\
                  Mission ID: {}\n\
                  Status: SUCCESS\n\n\
-                 The mission has been successfully summarized and archived into long-term vector memory.\n\n\
+                 The mission has been successfully summarized and archived into {}.\n\n\
                  **Summary Highlights**:\n{}",
-                ctx.mission_id, report
+                ctx.mission_id, archive_backend, report
             ))
         } else {
             Ok("(Mission completion REJECTED)".to_string())

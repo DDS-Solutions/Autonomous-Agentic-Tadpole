@@ -641,4 +641,101 @@ async fn test_patch_file_paginated_read_recursive_grep_and_oversight_diff_previe
     assert_eq!(patch_paths, vec!["src/nested/big.rs"]);
 }
 
+#[tokio::test]
+async fn test_default_build_hybrid_rag_vault_and_long_term_memory_hot_reload() {
+    let state = Arc::new(AppState::new_mock().await);
+    let runner = AgentRunner::new(state.clone());
+
+    // 1. Seed directives/LONG_TERM_MEMORY.md and a local BM25 doc in the isolated test base_dir
+    let directives_dir = state.base_dir.join("directives");
+    let docs_dir = state.base_dir.join("docs");
+    std::fs::create_dir_all(&directives_dir).unwrap();
+    std::fs::create_dir_all(&docs_dir).unwrap();
+
+    let ltm_path = directives_dir.join("LONG_TERM_MEMORY.md");
+    std::fs::write(&ltm_path, "# LTM v1\nPrefer surgical patch_file edits.\n").unwrap();
+    std::fs::write(
+        docs_dir.join("SANDBOX_GUIDE.md"),
+        "# Sandbox Guide\nLocal gemma4 sandbox runs with zero cloud embeddings via Hybrid BM25.\n",
+    )
+    .unwrap();
+
+    let ltm_v1 = state.resources.get_memory_context().await.unwrap();
+    assert!(ltm_v1.contains("LTM v1"));
+
+    // 2. Modify LONG_TERM_MEMORY.md (simulating Agent 99 debrief) and verify mtime hot-reload
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    std::fs::write(
+        &ltm_path,
+        "# LTM v2\nAgent 99 debrief: Hybrid RRF memory is live on default builds.\n",
+    )
+    .unwrap();
+    let ltm_v2 = state.resources.get_memory_context().await.unwrap();
+    assert!(
+        ltm_v2.contains("LTM v2"),
+        "get_memory_context must hot-reload updated LONG_TERM_MEMORY.md, got: {ltm_v2}"
+    );
+
+    // 3. Archive nugget to global vault on default build (no vector-memory feature, no API key)
+    let ctx = RunContext {
+        agent_id: "local-specialist".to_string(),
+        mission_id: "mission-hybrid-rag-test".to_string(),
+        workspace_root: state.base_dir.clone(),
+        ..Default::default()
+    };
+    let archive_fc = ToolCall {
+        name: "archive_to_global_vault".to_string(),
+        args: serde_json::json!({
+            "topic": "worktree-isolation",
+            "content": "Sub-agents inherit their parent worktree root cleanly without extra clones."
+        }),
+    };
+    let archive_res = runner
+        .handle_archive_to_global_vault(&ctx, &archive_fc)
+        .await
+        .unwrap();
+    assert!(
+        archive_res.contains("GLOBAL ARCHIVE SUCCESS"),
+        "Default build vault archive must succeed, got: {archive_res}"
+    );
+
+    // 4. Search global vault + mission knowledge + gather_global_intelligence on default build
+    let search_vault_fc = ToolCall {
+        name: "search_global_vault".to_string(),
+        args: serde_json::json!({ "query": "worktree isolation clones" }),
+    };
+    let vault_hits = runner
+        .handle_search_global_vault(&ctx, &search_vault_fc)
+        .await
+        .unwrap();
+    assert!(
+        vault_hits.contains("GLOBAL INTELLIGENCE RETRIEVED")
+            && vault_hits.contains("inherit their parent worktree"),
+        "Default build global vault search must return persisted nuggets, got: {vault_hits}"
+    );
+
+    let search_mission_fc = ToolCall {
+        name: "search_mission_knowledge".to_string(),
+        args: serde_json::json!({ "query": "gemma4 sandbox Hybrid BM25" }),
+    };
+    let mission_hits = runner
+        .handle_search_mission_knowledge(&ctx, &search_mission_fc)
+        .await
+        .unwrap();
+    assert!(
+        mission_hits.contains("SEARCH RESULTS FOR") && mission_hits.contains("SANDBOX_GUIDE"),
+        "Default build search_mission_knowledge must return local BM25/SQLite hits, got: {mission_hits}"
+    );
+
+    let gathered = runner
+        .gather_global_intelligence(&ctx, "worktree isolation")
+        .await
+        .unwrap();
+    assert!(
+        gathered.contains("UNTRUSTED_EXTERNAL_DATA")
+            && gathered.contains("inherit their parent worktree"),
+        "gather_global_intelligence must fence and return default-build hybrid RAG hits, got: {gathered}"
+    );
+}
+
 // Metadata: [tests]
