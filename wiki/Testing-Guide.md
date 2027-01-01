@@ -191,14 +191,15 @@ GitHub Actions (`.github/workflows/ci.yml`) runs path-filtered jobs on every pus
 ```yaml
 # .github/workflows/ci.yml (summary)
 jobs:
-  changes:    # dorny/paths-filter detects frontend, backend, and python scopes
+  changes:    # dorny/paths-filter detects frontend, backend, and python scopes (incl. wiki/**)
   frontend:
     runs-on: ubuntu-latest (Node 22)
     steps:
       - npx tsc -b
       - npm run lint
+      - npm audit --omit=dev --audit-level=high
       - npm run test:invariants
-      - npx vitest run
+      - npm run test:coverage                                                    # enforces 60/50/60/60 floors
       - npm run build
 
   backend:
@@ -207,14 +208,16 @@ jobs:
       - cargo test                                                               # server-rs/
       - cargo test                                                               # crates/wasm-codec/
       - cargo test -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec
-      - cargo clippy -- -D warnings                                              # server-rs/
+      - cargo clippy -- -D warnings                                              # server-rs/ + workspace crates
       - cargo deny check --manifest-path server-rs/Cargo.toml --config server-rs/deny.toml
 
   python:
     runs-on: ubuntu-latest (Python 3.12)
     steps:
       - Verify no tracked .pyc files
+      - ruff check --select E9,F821,F822,F823,E722,F404,F631,F632,F633,F634 execution/ tests/unit/
       - python -m unittest discover -s tests/unit
+      - python execution/security_scan.py
       - python execution/parity_guard.py
       - python execution/verify_ai_context.py .
       - gitleaks (configured by .gitleaks.toml)

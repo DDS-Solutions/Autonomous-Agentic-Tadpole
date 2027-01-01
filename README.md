@@ -276,7 +276,7 @@ The engine boot path starts in `server-rs/src/main.rs`, initializes environment 
 | `starter_kits/` | 4 ready-to-deploy multi-agent swarms and domain workflows (`customer_success`, `explorer_scout`, `finance_compliance`, `marketing_growth`) |
 | `scripts/` | Cargo runner (`scripts/cargo_runner.cjs`), deployment/rollback scripts, database backup/recovery, and persistence verification utilities |
 | `dist/` | Production dashboard build served by the Rust engine |
-| `tests/` | Shared test setup (`tests/setup.ts`), Playwright E2E (`tests/e2e/`), 12 executable invariant gates / 50 tests (`tests/invariants/`), 16 Python unit test modules / 83 tests (`tests/unit/`), and 5-scenario mission benchmark harness (`tests/mission_bench/`) |
+| `tests/` | Shared test setup (`tests/setup.ts`), Playwright E2E (`tests/e2e/`), 12 executable invariant gates / 50 tests (`tests/invariants/`), 16 Python unit test modules / 85 tests (`tests/unit/`), and 5-scenario mission benchmark harness (`tests/mission_bench/`) |
 
 ## Dashboard Surface
 

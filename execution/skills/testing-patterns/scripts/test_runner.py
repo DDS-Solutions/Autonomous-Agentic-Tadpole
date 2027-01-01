@@ -20,7 +20,7 @@ from datetime import datetime
 # Fix Windows console encoding
 try:
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-except:
+except (AttributeError, OSError):
     pass
 
 
@@ -71,7 +71,7 @@ def detect_test_framework(project_path: Path) -> dict:
                 result["cmd"] = [_npx(), "jest"]
                 result["coverage_cmd"] = [_npx(), "jest", "--coverage"]
 
-        except:
+        except (OSError, ValueError):
             pass
 
     # Python project

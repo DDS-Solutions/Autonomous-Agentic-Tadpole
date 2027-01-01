@@ -13,6 +13,7 @@ on:
       - 'data/**'
       - 'directives/**'
       - 'docs/**'
+      - 'wiki/**'
       - 'scripts/**'
       - 'monitoring/**'
       - 'README.md'
@@ -46,6 +47,7 @@ on:
       - 'data/**'
       - 'directives/**'
       - 'docs/**'
+      - 'wiki/**'
       - 'scripts/**'
       - 'monitoring/**'
       - 'README.md'
@@ -125,6 +127,7 @@ jobs:
               - 'tests/**'
               - 'directives/**'
               - 'docs/**'
+              - 'wiki/**'
               - 'scripts/**'
               - 'monitoring/**'
               - 'package.json'
@@ -165,11 +168,14 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Run Executable Invariants
         run: npm run test:invariants
 
-      - name: Run Tests
-        run: npx vitest run
+      - name: Run Tests with Coverage Enforcement
+        run: npm run test:coverage
 
       - name: Build Frontend
         run: npm run build
@@ -221,9 +227,12 @@ jobs:
       - name: Cargo Test (workspace crates)
         run: cargo test -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec
 
-      - name: Cargo Clippy
+      - name: Cargo Clippy (server-rs)
         working-directory: server-rs
         run: cargo clippy -- -D warnings
+
+      - name: Cargo Clippy (workspace crates)
+        run: cargo clippy -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec -p tadpole-wasm-codec -- -D warnings
 
       - name: Cargo Deny Check
         uses: EmbarkStudios/cargo-deny-action@v2
@@ -268,8 +277,14 @@ jobs:
           fi
           echo "No tracked .pyc files found."
 
+      - name: Python Static Lint (Ruff Critical Rules)
+        run: ruff check --select E9,F821,F822,F823,E722,F404,F631,F632,F633,F634 execution/ tests/unit/
+
       - name: Run Python Unit Tests
         run: python -m unittest discover -s tests/unit
+
+      - name: Verify Sovereign Security Scan
+        run: python execution/security_scan.py
 
       - name: Verify Parity Guard
         run: |

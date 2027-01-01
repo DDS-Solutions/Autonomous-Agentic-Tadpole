@@ -73,7 +73,7 @@ def start_server(port=3000):
             if is_running(pid):
                 print(f"[WARN] Preview already running (PID: {pid})")
                 return
-        except:
+        except (OSError, ValueError):
             pass # Invalid PID file
 
     root = get_project_root()
@@ -139,7 +139,7 @@ def status_server():
                 running = True
                 # Heuristic for URL, strictly we should save it
                 url = "http://localhost:3000" 
-        except:
+        except (OSError, ValueError):
             pass
             
     print("\n[SESSION-STATUS] Preview Overview")

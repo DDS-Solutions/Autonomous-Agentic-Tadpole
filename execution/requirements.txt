@@ -1,6 +1,7 @@
-# Python Execution Layer Dependencies for Tadpole OS
-requests>=2.34.2
-pyyaml>=6.0.5
-psutil>=7.2.2
-mcp>=1.30.0,<2.0.0
+# Python Execution Layer Dependencies for Tadpole OS (pinned for reproducible CI builds)
+requests==2.34.2
+pyyaml==6.0.5
+psutil==7.2.2
+mcp==1.30.0
+ruff==0.17.1
 
