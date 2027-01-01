@@ -23,6 +23,8 @@ node_modules/
 .vscode/
 .DS_Store
 Thumbs.db
+src/data/knowledge/**/*.resolved*
+src/data/knowledge/**/*.metadata.json
 
 # Tadpole Temporary Files
 tmp/

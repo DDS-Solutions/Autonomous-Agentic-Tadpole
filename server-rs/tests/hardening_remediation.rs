@@ -131,7 +131,7 @@ fn test_engine_agent_default_health_status() {
 #[test]
 fn test_capability_patterns_compile_time_integrity() {
     println!("[hardening_remediation] Validating embedded capability patterns JSON asset...");
-    let raw = include_str!("../src/agent/capability_patterns.json");
+    let raw = include_str!("../../crates/tadpole-types/src/capability_patterns.json");
     let patterns: Result<Vec<CapabilityPattern>, _> = serde_json::from_str(raw);
     assert!(
         patterns.is_ok(),
