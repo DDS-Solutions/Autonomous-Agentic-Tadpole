@@ -66,8 +66,7 @@ pub async fn spawn_system_actors(app_state: &Arc<AppState>) -> ActorRegistry {
                 match MemoryActor::new(memory_rx, &base_dir, pool).await {
                     Ok(actor) => actor.run().await,
                     Err(e) => {
-                        error!("🚨 [Kernel] Failed to initialize MemoryActor: {}", e);
-                        panic!("Failed to initialize MemoryActor: {}", e);
+                        error!("🚨 [Kernel] Failed to initialize MemoryActor: {}; yielding to Supervisor backoff", e);
                     }
                 }
             }

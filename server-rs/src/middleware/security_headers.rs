@@ -30,14 +30,18 @@ pub async fn inject_security_headers(
     req: axum::extract::Request,
     next: Next,
 ) -> impl IntoResponse {
-    let has_pna = req
+    let allow_pna = req
         .headers()
-        .contains_key("access-control-request-private-network");
+        .contains_key("access-control-request-private-network")
+        && req
+            .headers()
+            .get(header::ORIGIN)
+            .is_some_and(crate::middleware::cors::is_explicitly_allowed_origin);
     let mut response: axum::response::Response = next.run(req).await;
     debug!("[SecurityHeaders] Injecting security headers into response");
     let headers = response.headers_mut();
 
-    if has_pna {
+    if allow_pna {
         headers.insert(
             axum::http::HeaderName::from_static("access-control-allow-private-network"),
             HeaderValue::from_static("true"),

@@ -65,6 +65,28 @@ fn resolve_origin_policy(allowed_origins: &str) -> CorsOriginPolicy {
     }
 }
 
+const LOCAL_DEV_ORIGINS: &[&str] = &[
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "tauri://localhost",
+];
+
+/// Returns true only when `origin` matches an explicit local-dev or `ALLOWED_ORIGINS` entry.
+/// Intentionally returns `false` when `ALLOWED_ORIGINS` is wildcard (`*`), preventing
+/// Private Network Access headers from pairing with permissive wildcard origins.
+pub(crate) fn is_explicitly_allowed_origin(origin: &HeaderValue) -> bool {
+    let allowed_origins = std::env::var("ALLOWED_ORIGINS").unwrap_or_default();
+    match resolve_origin_policy(&allowed_origins) {
+        CorsOriginPolicy::Wildcard => false,
+        CorsOriginPolicy::LocalDevelopment => origin
+            .to_str()
+            .is_ok_and(|o| LOCAL_DEV_ORIGINS.contains(&o)),
+        CorsOriginPolicy::AllowList(origins) => origins.iter().any(|allowed| allowed == origin),
+    }
+}
+
 /// Configures the CORS policy for the engine.
 /// Handles dynamic origins from the ALLOWED_ORIGINS environment variable.
 pub fn create_cors_layer() -> CorsLayer {
@@ -77,13 +99,9 @@ pub fn create_cors_layer() -> CorsLayer {
         CorsOriginPolicy::LocalDevelopment => {
             tracing::info!("CORS local development origins enabled");
             (
-            CorsLayer::new().allow_origin(AllowOrigin::list([
-                HeaderValue::from_static("http://localhost:5173"),
-                HeaderValue::from_static("http://127.0.0.1:5173"),
-                HeaderValue::from_static("http://localhost:3000"),
-                HeaderValue::from_static("http://127.0.0.1:3000"),
-                HeaderValue::from_static("tauri://localhost"),
-            ])),
+            CorsLayer::new().allow_origin(AllowOrigin::list(
+                LOCAL_DEV_ORIGINS.iter().copied().map(HeaderValue::from_static),
+            )),
             true,
             )
         }

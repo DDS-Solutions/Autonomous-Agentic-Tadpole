@@ -67,6 +67,17 @@ static BARE_PATTERN: Lazy<Regex> =
 
 static WORD_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-zA-Z0-9_-]+$").unwrap());
 
+/// Advances `idx` to the next valid UTF-8 character boundary within `s`,
+/// clamped to `s.len()`. Guarantees monotonic progress without panicking on
+/// multi-byte characters or end-of-string offsets.
+#[inline]
+fn next_char_boundary(s: &str, idx: usize) -> usize {
+    if idx >= s.len() {
+        return s.len();
+    }
+    s.ceil_char_boundary(idx + 1)
+}
+
 impl PolyglotParser {
     /// Extracts all tool calls from the raw text, trying multiple formats.
     pub fn extract(text: &str) -> ParserResult<Vec<ToolCall>> {
@@ -77,7 +88,7 @@ impl PolyglotParser {
                 text.len(),
                 MAX_INPUT_LEN
             );
-            &text[..MAX_INPUT_LEN]
+            &text[..text.floor_char_boundary(MAX_INPUT_LEN)]
         } else {
             text
         };
@@ -124,11 +135,11 @@ impl PolyglotParser {
                     } else if lookahead.starts_with("<tool_call|>") {
                         advance += "<tool_call|>".len();
                     }
-                    gemma_offset = advance.max(abs_start + 1);
+                    gemma_offset = advance.max(next_char_boundary(text, abs_start));
                     continue;
                 }
             }
-            gemma_offset = abs_match_end.max(abs_start + 1);
+            gemma_offset = abs_match_end.max(next_char_boundary(text, abs_start));
         }
 
         // 3. Try Groq / Llama 3 / open models function-call format: <function=name>{...}</function> or <function=name>(...)
@@ -136,6 +147,7 @@ impl PolyglotParser {
         while let Some(cap) = FUNCTION_START_REGEX.captures(&text[search_offset..]) {
             let rel_start = cap.get(0).unwrap().start();
             let abs_start = search_offset + rel_start;
+            let abs_match_end = search_offset + cap.get(0).unwrap().end();
             if let Some((name, args_str, raw_segment)) = Self::extract_single_function_call(&text[abs_start..]) {
                 match Self::repair_and_parse_json(&args_str) {
                     Ok(args) => {
@@ -144,9 +156,9 @@ impl PolyglotParser {
                     }
                     Err(e) => last_error = Some(e),
                 }
-                search_offset = abs_start + raw_segment.len().max(1);
+                search_offset = (abs_start + raw_segment.len()).max(next_char_boundary(text, abs_start));
             } else {
-                search_offset = abs_start + cap.get(0).unwrap().end().max(1);
+                search_offset = abs_match_end.max(next_char_boundary(text, abs_start));
             }
         }
 
@@ -169,11 +181,11 @@ impl PolyglotParser {
                             }
                             Err(e) => last_error = Some(e),
                         }
-                        bare_offset = brace_end.max(abs_start + 1);
+                        bare_offset = brace_end.max(next_char_boundary(text, abs_start));
                         continue;
                     }
                 }
-                bare_offset = abs_match_end.max(abs_start + 1);
+                bare_offset = abs_match_end.max(next_char_boundary(text, abs_start));
             }
         }
 
@@ -284,6 +296,9 @@ impl PolyglotParser {
     /// Returns `Some((open_brace_idx, close_brace_idx_exclusive))`.
     pub(crate) fn scan_balanced_object(s: &str, start: usize) -> Option<(usize, usize)> {
         let bytes = s.as_bytes();
+        if start >= bytes.len() {
+            return None;
+        }
         let open_idx = bytes[start..].iter().position(|&b| b == b'{')? + start;
         let mut depth: usize = 0;
         let mut in_string = false;

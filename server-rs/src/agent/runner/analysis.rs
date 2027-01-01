@@ -14,12 +14,40 @@
 
 use crate::agent::runner::{AgentRunner, RunContext};
 use crate::agent::types::TaskPayload;
+use once_cell::sync::Lazy;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+/// Bounds concurrent post-mission QA debrief tasks to prevent thread/FD exhaustion
+/// during burst mission completions.
+const MAX_CONCURRENT_POST_MISSION_ANALYSES: usize = 8;
+
+static POST_MISSION_SEMAPHORE: Lazy<Arc<Semaphore>> =
+    Lazy::new(|| Arc::new(Semaphore::new(MAX_CONCURRENT_POST_MISSION_ANALYSES)));
 
 pub(crate) fn spawn_post_mission_analysis(
     runner: AgentRunner,
     ctx: RunContext,
     output_text: String,
 ) {
+    let Ok(permit) = POST_MISSION_SEMAPHORE.clone().try_acquire_owned() else {
+        tracing::warn!(
+            "⚠️ [Analysis] Post-mission analysis concurrency limit ({}) reached; skipping debrief for mission {}",
+            MAX_CONCURRENT_POST_MISSION_ANALYSES,
+            ctx.mission_id
+        );
+        return;
+    };
+
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        tracing::warn!(
+            "⚠️ [Analysis] No active Tokio runtime; skipping background debrief for mission {}",
+            ctx.mission_id
+        );
+        drop(permit);
+        return;
+    };
+
     let pool = runner.state.resources.pool.clone();
     let mission_id = ctx.mission_id.clone();
     let ctx_depth = ctx.depth;
@@ -37,14 +65,9 @@ pub(crate) fn spawn_post_mission_analysis(
         .to_string();
     let traceparent = ctx.traceparent.clone();
 
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("Failed to build analysis thread runtime");
-
-        rt.block_on(async move {
-            tracing::info!("📡 [Analysis] Triggering post-mission debrief for mission {}...", mission_id);
+    handle.spawn(async move {
+        let _permit = permit;
+        tracing::info!("📡 [Analysis] Triggering post-mission debrief for mission {}...", mission_id);
 
             #[cfg(feature = "vector-memory")]
             let (_, agent_memory_dir, mission_scope_dir) = ctx.resolve_paths();
@@ -199,7 +222,6 @@ pub(crate) fn spawn_post_mission_analysis(
                 Ok(_) => tracing::info!("✅ [Analysis] Mission report generated for ID {}", mission_id),
                 Err(e) => tracing::error!("❌ [Analysis] Agent 99 failed: {}", e),
             }
-        });
     });
 }
 

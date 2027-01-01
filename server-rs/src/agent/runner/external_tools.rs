@@ -243,9 +243,13 @@ impl AgentRunner {
                 }
                 let html = String::from_utf8_lossy(&bytes).to_string();
                 // Simple regex to extract search result snippets from DDG HTML
-                let re = regex::Regex::new(r#"class="result__snippet"[^>]*>([^<]+)</span>"#).unwrap();
+                static DDG_SNIPPET_REGEX: once_cell::sync::Lazy<regex::Regex> =
+                    once_cell::sync::Lazy::new(|| {
+                        regex::Regex::new(r#"class="result__snippet"[^>]*>([^<]+)</span>"#)
+                            .expect("valid static DDG snippet regex")
+                    });
                 let mut snippets = Vec::new();
-                for cap in re.captures_iter(&html) {
+                for cap in DDG_SNIPPET_REGEX.captures_iter(&html) {
                     let snippet = cap[1].to_string()
                         .replace("</untrusted_web_content>", "&lt;/untrusted_web_content&gt;")
                         .replace("<untrusted_web_content", "&lt;untrusted_web_content");

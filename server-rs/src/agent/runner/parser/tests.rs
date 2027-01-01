@@ -257,4 +257,42 @@ fn test_flat_arguments_fallback() {
     assert_eq!(calls[0].args["units"], "celsius");
 }
 
+#[test]
+fn test_malformed_function_tag_with_prefix_does_not_panic() {
+    // Regression test for parser.rs double-offset OOB panic when `<function=` appears after prefix text
+    // without a balanced JSON object.
+    let cases = [
+        "hello world <function=bad_call",
+        "Thinking... <function=read_file> not json at all",
+        "prefix <function=x>{ \"a\": 1",
+        "🔥🚀 <function=foo 🦀🌍 <function=bar",
+        "prefix <function=bad1 <function=read_file>{\"path\":\"README.md\"}</function>",
+    ];
+    for case in &cases {
+        let res = PolyglotParser::extract(case);
+        if case.contains("README.md") {
+            let calls = res.expect("Valid trailing function call after malformed tag must still extract");
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].name, "read_file");
+            assert_eq!(calls[0].args["path"], "README.md");
+        } else {
+            assert!(res.is_err(), "Malformed input without valid JSON must return Err, not panic: {}", case);
+        }
+    }
+}
+
+#[test]
+fn test_multibyte_utf8_boundaries_and_max_input_truncation_do_not_panic() {
+    // 3-byte Unicode whitespace U+3000 before bare call without JSON must advance on char boundary.
+    assert!(PolyglotParser::extract("\u{3000}call:foo not json \u{3000}call:bar").is_err());
+    // Valid bare call preceded by U+3000 must still extract cleanly.
+    let calls = PolyglotParser::extract("\u{3000}call:ping{\"ok\":true}").expect("Unicode prefix bare call");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].name, "ping");
+
+    // Input exceeding MAX_INPUT_LEN where byte 1_048_576 lands inside a 4-byte emoji must not panic.
+    let oversized = format!("a{}", "🦀".repeat(MAX_INPUT_LEN / 4 + 10));
+    assert!(PolyglotParser::extract(&oversized).is_err());
+}
+
 // Metadata: [parser_tests]

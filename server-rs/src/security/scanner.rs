@@ -129,42 +129,48 @@ impl ShellScanner {
         }
 
         // 4. Injection: Look for command concatenation or redirection (Command Injection Protection)
-        let injection_chars = [
-            (r";", "Command Concatenation (;)"),
-            (r"&&", "Command Concatenation (&&)"),
-            (r"\|\|", "Command Concatenation (||)"),
-            (r"\|", "Pipe (|)"),
-            (r">", "Output Redirection (>)"),
-            (r"<", "Input Redirection (<)"),
-            (r"\$\(", "Command Substitution ($())"),
-            (r"`", "Command Substitution (`)"),
-        ];
+        static INJECTION_PATTERNS: Lazy<Vec<(Regex, &'static str)>> = Lazy::new(|| {
+            [
+                (r";", "Command Concatenation (;)"),
+                (r"&&", "Command Concatenation (&&)"),
+                (r"\|\|", "Command Concatenation (||)"),
+                (r"\|", "Pipe (|)"),
+                (r">", "Output Redirection (>)"),
+                (r"<", "Input Redirection (<)"),
+                (r"\$\(", "Command Substitution ($())"),
+                (r"`", "Command Substitution (`)"),
+            ]
+            .into_iter()
+            .map(|(pat, name)| (Regex::new(pat).expect("valid static injection regex"), name))
+            .collect()
+        });
 
-        for (pattern, name) in injection_chars {
-            if let Ok(re) = Regex::new(pattern) {
-                if re.is_match(input) {
-                    return ScannerResult::Risky(format!(
-                        "Potential Command Injection or Redirection detected: {}",
-                        name
-                    ));
-                }
+        for (re, name) in INJECTION_PATTERNS.iter() {
+            if re.is_match(input) {
+                return ScannerResult::Risky(format!(
+                    "Potential Command Injection or Redirection detected: {}",
+                    name
+                ));
             }
         }
 
         // 5. Advanced: Look for suspicious shell characters or obfuscation
         if self.aggressive {
-            let suspicious = [
-                (r"\$\{IFS\}", "Shell IFS Obfuscation"),
-                (r"base64\s+-d", "Base64 Decoding attempt"),
-                (r"curl\s+.*\s+-\|", "Direct Pipe from Curl"),
-                (r"wget\s+.*\s+-O-", "Direct Output from Wget"),
-            ];
+            static AGGRESSIVE_PATTERNS: Lazy<Vec<(Regex, &'static str)>> = Lazy::new(|| {
+                [
+                    (r"\$\{IFS\}", "Shell IFS Obfuscation"),
+                    (r"base64\s+-d", "Base64 Decoding attempt"),
+                    (r"curl\s+.*\s+-\|", "Direct Pipe from Curl"),
+                    (r"wget\s+.*\s+-O-", "Direct Output from Wget"),
+                ]
+                .into_iter()
+                .map(|(pat, name)| (Regex::new(pat).expect("valid static aggressive regex"), name))
+                .collect()
+            });
 
-            for (pattern, name) in suspicious {
-                if let Ok(re) = Regex::new(pattern) {
-                    if re.is_match(input) {
-                        return ScannerResult::Risky(format!("Aggressive Check: {} detected", name));
-                    }
+            for (re, name) in AGGRESSIVE_PATTERNS.iter() {
+                if re.is_match(input) {
+                    return ScannerResult::Risky(format!("Aggressive Check: {} detected", name));
                 }
             }
         }
