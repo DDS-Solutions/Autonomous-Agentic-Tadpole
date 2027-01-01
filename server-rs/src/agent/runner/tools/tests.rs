@@ -738,4 +738,39 @@ async fn test_default_build_hybrid_rag_vault_and_long_term_memory_hot_reload() {
     );
 }
 
+#[tokio::test]
+async fn test_aletheia_escalates_high_blast_radius_for_surgical_patch_file() {
+    let state = Arc::new(AppState::new_minimal_mock().await);
+    let runner = AgentRunner::new(state);
+    let ctx = RunContext {
+        agent_id: "worker-surgical".to_string(),
+        ..Default::default()
+    };
+    let patch_fc = ToolCall {
+        name: "patch_file".to_string(),
+        args: serde_json::json!({
+            "filename": "src/core.rs",
+            "target": "old",
+            "replacement": "new",
+            "blast_radius": 45
+        }),
+    };
+    let mut validation = security::ValidationResult {
+        oversight_required: false,
+        oversight_reason: String::new(),
+        dual_control_required: false,
+        aletheia_verdict: None,
+    };
+
+    runner
+        .evaluate_aletheia_gate(&ctx, &patch_fc, &mut validation, None)
+        .await
+        .expect("High blast radius on surgical patch_file must escalate to Oversight rather than hard-reject");
+    assert!(validation.oversight_required);
+    assert_eq!(
+        validation.aletheia_verdict.as_deref(),
+        Some("escalated_blast_radius")
+    );
+}
+
 // Metadata: [tests]

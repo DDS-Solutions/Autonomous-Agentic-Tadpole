@@ -104,6 +104,32 @@ impl AgentRunner {
             let mut h = seed.clone();
             h.push(format!("USER: {}", payload.message));
             h
+        } else if let Ok(Some((saved_turn, state_blob, saved_node_id))) =
+            crate::agent::mission::load_latest_mission_checkpoint(
+                &self.state.resources.pool,
+                &effective_ctx.mission_id,
+            )
+            .await
+        {
+            match serde_json::from_str::<Vec<String>>(&state_blob) {
+                Ok(mut restored) if !restored.is_empty() => {
+                    tracing::info!(
+                        "♻️ [Recovery] Resumed mission '{}' from durable checkpoint at turn {} ({} turns)",
+                        effective_ctx.mission_id,
+                        saved_turn,
+                        restored.len()
+                    );
+                    if let Some(node_id) = saved_node_id {
+                        *effective_ctx.active_node_id.lock() = Some(node_id);
+                    }
+                    let latest_user = format!("USER: {}", payload.message);
+                    if restored.last().map(String::as_str) != Some(latest_user.as_str()) {
+                        restored.push(latest_user);
+                    }
+                    restored
+                }
+                _ => vec![format!("USER: {}", payload.message)],
+            }
         } else {
             vec![format!("USER: {}", payload.message)]
         };
@@ -345,23 +371,40 @@ impl AgentRunner {
                         .await;
                 }
 
-                let mut structured_messages: Vec<crate::agent::types::ChatMessage> =
-                    compacted_history
-                        .iter()
-                        .map(|t| crate::agent::types::ChatMessage::from_legacy_turn(t))
-                        .collect();
-                if !internal_monologue.is_empty() {
-                    structured_messages.push(crate::agent::types::ChatMessage::assistant(format!(
-                        "INTERNAL MONOLOGUE:\n{}",
-                        internal_monologue.join("\n\n")
-                    )));
+                let (structured_messages, did_compact) = match turn_eval::compact_history_to_fit_window(
+                    &effective_ctx,
+                    &system_prompt,
+                    &mut conversation_history,
+                    &internal_monologue,
+                ) {
+                    Ok(res) => res,
+                    Err(e) => return Err((e, usage)),
+                };
+                if did_compact {
+                    self.broadcast_agent(
+                        &effective_ctx,
+                        "🗜️ Compacted conversation history to stay within model context window.",
+                        "info",
+                    );
                 }
-
-                if let Err(e) =
-                    turn_eval::validate_context_window(ctx, &system_prompt, &structured_messages)
-                {
-                    return Err((e, usage));
-                }
+                let current_prompt = if did_compact {
+                    let recompacted =
+                        crate::agent::runner::turn_compactor::compact_conversation_history(
+                            &effective_ctx.role,
+                            &conversation_history,
+                        );
+                    if internal_monologue.is_empty() {
+                        recompacted.join("\n\n")
+                    } else {
+                        format!(
+                            "{}\n\nINTERNAL MONOLOGUE:\n{}",
+                            recompacted.join("\n\n"),
+                            internal_monologue.join("\n\n")
+                        )
+                    }
+                } else {
+                    current_prompt
+                };
 
                 let (mut turn_text, mut function_calls, turn_usage) = match self
                     .invoke_turn_with_recovery(
@@ -415,20 +458,49 @@ impl AgentRunner {
                     continue;
                 }
 
-                // Final reasoning turn: enforce Sentinel Gate before promoting to active conversation
+                // Final reasoning turn: enforce Sentinel Gate with genuine 2-attempt retry budget
                 let mut sentinel_attempts = 0;
-                self.enforce_sentinel_gate(
-                    &effective_ctx,
-                    &system_prompt,
-                    &current_prompt,
-                    &mut turn_text,
-                    &mut function_calls,
-                    &mut usage,
-                    &mut sentinel_attempts,
-                    &tools,
-                )
-                .await
-                .map_err(|e| (e, usage.clone()))?;
+                while sentinel_attempts < 2 {
+                    let prev_attempts = sentinel_attempts;
+                    self.enforce_sentinel_gate(
+                        &effective_ctx,
+                        &system_prompt,
+                        &current_prompt,
+                        &mut turn_text,
+                        &mut function_calls,
+                        &mut usage,
+                        &mut sentinel_attempts,
+                        &tools,
+                    )
+                    .await
+                    .map_err(|e| (e, usage.clone()))?;
+
+                    // Stop retrying if gate did not fire, produced tool calls, hit degraded stub, or completed
+                    if sentinel_attempts == prev_attempts
+                        || !function_calls.is_empty()
+                        || turn_text.contains("DEGRADED")
+                        || turn_text.contains("complete_mission")
+                    {
+                        break;
+                    }
+                }
+                if sentinel_attempts >= 2
+                    && function_calls.is_empty()
+                    && turn_text.trim().is_empty()
+                {
+                    return Err((
+                        AppError::InternalServerError(
+                            "Sentinel Gate: Model returned empty output without tool calls after 2 retries."
+                                .to_string(),
+                        ),
+                        usage,
+                    ));
+                } else if sentinel_attempts >= 2 && function_calls.is_empty() {
+                    tracing::warn!(
+                        "⚠️ [Sentinel] Patience limit (2 retries) reached for {}; accepting narrative response gracefully.",
+                        effective_ctx.agent_id
+                    );
+                }
 
                 if !turn_text.is_empty() {
                     if !output_text.is_empty() {
@@ -537,7 +609,7 @@ impl AgentRunner {
                     let _ = crate::agent::mission::save_mission_checkpoint(
                         &self.state.resources.pool,
                         &ctx.mission_id,
-                        reasoning_turn as i64,
+                        turn_count as i64,
                         &state_json,
                         parent_id_ref.as_deref(),
                     )

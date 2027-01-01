@@ -76,25 +76,27 @@ pub async fn get_peers(
         }
 
         let hit_ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
-        let placeholders = hit_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
         let now_unix = chrono::Utc::now().timestamp();
-        let hydrate_sql = format!(
-            r#"SELECT id, text, content_hash, topic, cluster_id, source_node_id,
-                      source_agent_id, confidence, ttl, human_confirmed,
-                      created_at, access_count,
-                      concept_type, title, description, resource_uri, tags,
-                      constraints_json, provenance_chain
-               FROM knowledge_store_meta
-               WHERE id IN ({})
-                 AND (ttl IS NULL OR ttl > ?)"#,
-            placeholders
+        let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT id, text, content_hash, topic, cluster_id, source_node_id, \
+             source_agent_id, confidence, ttl, human_confirmed, \
+             created_at, access_count, \
+             concept_type, title, description, resource_uri, tags, \
+             constraints_json, provenance_chain \
+             FROM knowledge_store_meta \
+             WHERE id IN (",
         );
-        let mut q = sqlx::query(&hydrate_sql);
-        for hit_id in &hit_ids {
-            q = q.bind(hit_id);
+        {
+            let mut separated = qb.separated(", ");
+            for hit_id in &hit_ids {
+                separated.push_bind(hit_id);
+            }
         }
-        q = q.bind(now_unix);
-        let rows = q.fetch_all(pool).await.map_err(|e| {
+        qb.push(") AND (ttl IS NULL OR ttl > ");
+        qb.push_bind(now_unix);
+        qb.push(")");
+
+        let rows = qb.build().fetch_all(pool).await.map_err(|e| {
             AppError::InternalServerError(format!("[IKS] peer hydration failed: {}", e))
         })?;
 

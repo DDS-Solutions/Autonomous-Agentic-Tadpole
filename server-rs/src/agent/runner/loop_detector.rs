@@ -92,6 +92,19 @@ impl DoomLoopDetector {
         }
     }
 
+    /// Clears all recorded signatures (used when operator explicitly resets loop detection).
+    #[allow(dead_code)]
+    pub fn reset(&mut self) {
+        self.signatures.clear();
+    }
+
+    /// Clears recorded signatures for a specific `(agent_id, tool_name)` pair after
+    /// operator HITL circuit-breaker approval so the approved call is not immediately aborted.
+    pub fn clear_agent_tool(&mut self, agent_id: &str, tool_name: &str) {
+        let prefix = format!("{}:{}:", agent_id, tool_name);
+        self.signatures.retain(|sig| !sig.starts_with(&prefix));
+    }
+
     /// Records a tool execution and checks whether a periodic repetition loop is occurring.
     pub fn check(
         &mut self,
@@ -214,6 +227,17 @@ mod tests {
         }
         let normalized = normalize_json(&deep);
         assert!(normalized.contains("[DEPTH_EXCEEDED]"));
+    }
+
+    #[test]
+    fn test_doom_loop_clear_agent_tool_allows_post_approval_progress() {
+        let mut detector = DoomLoopDetector::new();
+        assert_eq!(detector.check("agent-1", "read_file", "{}", "same"), LoopCheckResult::Ok);
+        assert_eq!(detector.check("agent-1", "read_file", "{}", "same"), LoopCheckResult::Warning);
+
+        // Operator approves at attempt 3 -> clear this tool's loop history
+        detector.clear_agent_tool("agent-1", "read_file");
+        assert_eq!(detector.check("agent-1", "read_file", "{}", "same"), LoopCheckResult::Ok);
     }
 
     #[test]

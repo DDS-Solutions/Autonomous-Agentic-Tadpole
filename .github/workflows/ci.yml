@@ -231,6 +231,10 @@ jobs:
         working-directory: server-rs
         run: cargo clippy -- -D warnings
 
+      - name: Cargo Check (server-rs optional vector-memory feature)
+        working-directory: server-rs
+        run: cargo check --features vector-memory
+
       - name: Cargo Clippy (workspace crates)
         run: cargo clippy -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec -p tadpole-wasm-codec -- -D warnings
 

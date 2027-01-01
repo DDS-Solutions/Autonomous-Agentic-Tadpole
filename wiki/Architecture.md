@@ -114,11 +114,11 @@ When an agent executes a mission:
 AgentRunner::run()  (runner/mod.rs + runner/run_context.rs)
   │
   ├── 1. socratic.rs      Auto-inject 0-turn Socratic Context Contract (Scope, Threshold, Mode, Failure Policies)
-  ├── 2. context.rs       Build prompt context (memory, skills, identity)
-  ├── 3. intelligence/    Resolve knowledge graph + blast-radius (5 modules)
-  ├── 4. provider.rs      Select LLM provider (Ollama, OpenAI, Anthropic, etc.)
-  ├── 5. synthesis/       Generate response via LLM (budget, tools, repo_map, context, prompt)
-  ├── 6. tools/mod.rs     Execute tool calls (MCP, Python, WASM, Docker) & mission_tools/{lifecycle,codebase,peer_vault}.rs
+  ├── 2. context.rs       Build prompt context (hot-reloaded memory, skills, identity, parent worktree inheritance)
+  ├── 3. intelligence/    Think->Act->Respond loop with ContextSlicer overflow auto-compaction, checkpoint resume, & loop/sentinel guards
+  ├── 4. provider.rs      Select LLM provider (Ollama/local gemma4, OpenAI, Anthropic, Gemini) with multi-turn tool pairing
+  ├── 5. synthesis/       Generate system prompt (budget, prompt/native tools, compact repo_map, default-build Hybrid RAG context)
+  ├── 6. tools/mod.rs     Zero-Trust pipeline + surgical `patch_file`, paginated `read_file`, recursive regex `grep_search`, MCP/Python/WASM/Docker & mission_tools/{lifecycle,codebase,peer_vault}.rs
   ├── 7. oversight/       Check governance gates (principal, queue, quotas, settings, policies, audit)
   ├── 8. refinement.rs    Quality gate + retry logic (with parser.rs structured extraction)
   ├── 9. lifecycle.rs     Update agent state and health

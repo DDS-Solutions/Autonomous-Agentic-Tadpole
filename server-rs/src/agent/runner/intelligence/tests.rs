@@ -433,4 +433,94 @@ async fn test_cascade_router_opt_in_tier1_escalation_and_guards() {
     );
 }
 
+#[test]
+fn test_compact_history_to_fit_window_recovers_local_model_overflow() {
+    let mut ctx = RunContext::default();
+    ctx.model_config.model_id = "gemma4:e4b".to_string();
+    ctx.model_config.context_window = Some(600);
+
+    let mut history = vec![
+        "USER: Audit the filesystem adapter and patch any path validation gaps.".to_string(),
+        format!("ASSISTANT: Reading file 1... {}", "alpha ".repeat(180)),
+        format!("OBSERVATION: File 1 dump {}", "beta ".repeat(220)),
+        format!("ASSISTANT: Reading file 2... {}", "gamma ".repeat(180)),
+        format!("OBSERVATION: File 2 dump {}", "delta ".repeat(220)),
+        "ASSISTANT: Ready to apply surgical patch.".to_string(),
+    ];
+
+    let (messages, did_compact) =
+        turn_eval::compact_history_to_fit_window(&ctx, "System prompt.", &mut history, &[])
+            .expect("ContextSlicer auto-compaction must recover overflow cleanly");
+    assert!(did_compact, "Compaction flag must be true when overflow occurred");
+    assert!(!messages.is_empty());
+    assert!(
+        history[0].contains("Audit the filesystem adapter"),
+        "Original user directive must remain pinned after compaction"
+    );
+    assert!(
+        turn_eval::validate_context_window(&ctx, "System prompt.", &messages).is_ok(),
+        "Compacted messages must fit inside the active model context window"
+    );
+}
+
+#[tokio::test]
+async fn test_mission_checkpoint_uses_monotonic_turn_index_and_restores() {
+    let state = Arc::new(AppState::new_mock().await);
+    let mut agent = crate::agent::types::EngineAgent::default();
+    agent.identity.id = "checkpoint-worker".to_string();
+    crate::agent::persistence::create_agent_db(&state.resources.pool, &agent)
+        .await
+        .unwrap();
+    let mission = crate::agent::mission::create_mission(
+        &state.resources.pool,
+        "checkpoint-worker",
+        "Checkpoint resume test",
+        1.0,
+    )
+    .await
+    .unwrap();
+    let mission_id = mission.id.as_str();
+
+    let turn1_history = serde_json::to_string(&vec![
+        "USER: Start work",
+        "ASSISTANT: Checked files",
+    ])
+    .unwrap();
+    let turn2_history = serde_json::to_string(&vec![
+        "USER: Start work",
+        "ASSISTANT: Checked files",
+        "OBSERVATION: Found bug",
+    ])
+    .unwrap();
+
+    crate::agent::mission::save_mission_checkpoint(
+        &state.resources.pool,
+        mission_id,
+        1,
+        &turn1_history,
+        Some("node-1"),
+    )
+    .await
+    .unwrap();
+    crate::agent::mission::save_mission_checkpoint(
+        &state.resources.pool,
+        mission_id,
+        2,
+        &turn2_history,
+        Some("node-2"),
+    )
+    .await
+    .unwrap();
+
+    let (saved_turn, blob, node_id) =
+        crate::agent::mission::load_latest_mission_checkpoint(&state.resources.pool, mission_id)
+            .await
+            .unwrap()
+            .expect("Latest checkpoint must load cleanly");
+    assert_eq!(saved_turn, 2);
+    assert_eq!(node_id.as_deref(), Some("node-2"));
+    let restored: Vec<String> = serde_json::from_str(&blob).unwrap();
+    assert_eq!(restored.len(), 3);
+}
+
 // Metadata: [tests]

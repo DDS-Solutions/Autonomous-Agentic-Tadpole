@@ -230,6 +230,9 @@ impl AgentRunner {
                                 let mut lock = tracker.lock();
                                 lock.remove(&(fc.name.clone(), args_hash.clone()));
                             }
+                            loop_det
+                                .lock()
+                                .clear_agent_tool(&ctx_clone.agent_id, &fc.name);
                             if let Some(ref guide) = guidance {
                                 warning_prefix = format!(
                                     "[OPERATOR GUIDANCE] Operator approved tool continuation with instructions: {}\n",

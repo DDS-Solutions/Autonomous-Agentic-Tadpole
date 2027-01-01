@@ -27,19 +27,25 @@ pub(super) enum ProviderTurnOutcome {
     RetryIteration,
 }
 
+/// Resolves the active model's context window size (preferring explicit override,
+/// then CapabilityMatrix inference, defaulting to 128k).
+pub(super) fn resolve_context_window(ctx: &RunContext) -> usize {
+    ctx.model_config.context_window.unwrap_or_else(|| {
+        crate::agent::capability_matrix::CapabilityMatrix::infer_capabilities(
+            &ctx.model_config.model_id,
+        )
+        .context_window
+        .unwrap_or(128_000)
+    }) as usize
+}
+
 /// Validates that the assembled system prompt and structured messages fit inside the model's context window.
 pub(super) fn validate_context_window(
     ctx: &RunContext,
     system_prompt: &str,
     structured_messages: &[ChatMessage],
 ) -> Result<(), AppError> {
-    let context_limit = ctx.model_config.context_window.unwrap_or_else(|| {
-        crate::agent::capability_matrix::CapabilityMatrix::infer_capabilities(
-            &ctx.model_config.model_id,
-        )
-        .context_window
-        .unwrap_or(128_000)
-    }) as usize;
+    let context_limit = resolve_context_window(ctx);
 
     let estimated_tokens = crate::agent::runner::provider::estimate_messages_token_count(
         system_prompt,
@@ -60,6 +66,135 @@ pub(super) fn validate_context_window(
     }
 
     Ok(())
+}
+
+/// Builds structured messages for the active turn, automatically invoking `ContextSlicer`
+/// compaction when `conversation_history` exceeds the active model's context window (especially
+/// critical for local 4K-32K sandbox models like `gemma4:e4b`). Returns `(messages, did_compact)`.
+pub(super) fn compact_history_to_fit_window(
+    ctx: &RunContext,
+    system_prompt: &str,
+    conversation_history: &mut Vec<String>,
+    internal_monologue: &[String],
+) -> Result<(Vec<ChatMessage>, bool), AppError> {
+    let build_structured = |history: &[String]| -> Vec<ChatMessage> {
+        let compacted = crate::agent::runner::turn_compactor::compact_conversation_history(
+            &ctx.role, history,
+        );
+        let mut msgs: Vec<ChatMessage> = compacted
+            .iter()
+            .map(|t| ChatMessage::from_legacy_turn(t))
+            .collect();
+        if !internal_monologue.is_empty() {
+            msgs.push(ChatMessage::assistant(format!(
+                "INTERNAL MONOLOGUE:\n{}",
+                internal_monologue.join("\n\n")
+            )));
+        }
+        msgs
+    };
+
+    let initial_messages = build_structured(conversation_history);
+    if validate_context_window(ctx, system_prompt, &initial_messages).is_ok() {
+        return Ok((initial_messages, false));
+    }
+
+    let context_limit = resolve_context_window(ctx);
+    let sys_tokens = crate::agent::runner::provider::estimate_messages_token_count(system_prompt, &[]);
+    let remaining_budget = context_limit.saturating_sub(sys_tokens).saturating_sub(64);
+    let original_turn_count = conversation_history.len();
+
+    // Progressively tighten ContextSlicer retention tiers until messages fit cleanly inside window
+    for (keep_tail, max_turn_chars) in [(3usize, 1600usize), (2, 900), (1, 450), (0, 240)] {
+        let mut next_history: Vec<String> = Vec::new();
+        if let Some(first) = conversation_history.first() {
+            let pinned = if first.len() > max_turn_chars.saturating_mul(2) {
+                format!(
+                    "{}... [truncated]",
+                    &first[..first.floor_char_boundary(max_turn_chars.saturating_mul(2))]
+                )
+            } else {
+                first.clone()
+            };
+            next_history.push(pinned);
+        }
+
+        let tail_start = if conversation_history.len() > 1 + keep_tail {
+            conversation_history.len() - keep_tail
+        } else {
+            1.min(conversation_history.len())
+        };
+
+        if tail_start > 1 {
+            let middle_turns: Vec<crate::agent::context_slicer::ConversationTurn> =
+                conversation_history[1..tail_start]
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, raw)| {
+                        let (role, content) = raw
+                            .split_once(": ")
+                            .unwrap_or(("assistant", raw.as_str()));
+                        crate::agent::context_slicer::ConversationTurn {
+                            turn_index: idx + 2,
+                            role: role.to_lowercase(),
+                            content: content.to_string(),
+                            tool_calls_summary: None,
+                        }
+                    })
+                    .collect();
+
+            let slicer = crate::agent::context_slicer::ContextSlicer::new(
+                crate::agent::context_slicer::ContextSlicerConfig {
+                    max_verbatim_turns: 0,
+                    max_rag_snippets: 0,
+                    max_historical_summaries: 6,
+                    target_max_tokens: (remaining_budget / 3).clamp(128, 2048),
+                },
+            );
+            let sliced_summary = slicer.assemble_prompt(
+                "[COMPACTED PRIOR TURNS]",
+                &[],
+                &middle_turns,
+            );
+            let bounded_summary = if sliced_summary.len() > max_turn_chars {
+                format!(
+                    "{}...",
+                    &sliced_summary[..sliced_summary.floor_char_boundary(max_turn_chars)]
+                )
+            } else {
+                sliced_summary
+            };
+            next_history.push(format!("USER: {}", bounded_summary.trim()));
+        }
+
+        for entry in &conversation_history[tail_start..] {
+            if entry.len() > max_turn_chars {
+                next_history.push(format!(
+                    "{}... [compacted to fit context window]",
+                    &entry[..entry.floor_char_boundary(max_turn_chars)]
+                ));
+            } else {
+                next_history.push(entry.clone());
+            }
+        }
+
+        let candidate_msgs = build_structured(&next_history);
+        if validate_context_window(ctx, system_prompt, &candidate_msgs).is_ok() {
+            tracing::warn!(
+                "🗜️ [ContextSlicer] Auto-compacted conversation history ({} -> {} turns) to fit {} token window for model {}",
+                original_turn_count,
+                next_history.len(),
+                context_limit,
+                ctx.model_config.model_id
+            );
+            *conversation_history = next_history;
+            return Ok((candidate_msgs, true));
+        }
+    }
+
+    // Final validation surfaces structured AppError::ContextOverflow only if genuinely unrecoverable
+    validate_context_window(ctx, system_prompt, &initial_messages)?;
+    Ok((initial_messages, false))
 }
 
 impl AgentRunner {
@@ -287,24 +422,43 @@ impl AgentRunner {
                 if e.is_repairable()
                     && matches!(e, AppError::BadRequest(_) | AppError::InternalServerError(_))
                 {
-                    let detail = e.to_string();
+                    let mut detail = e.to_string();
                     let mut anneal_attempts = 0;
                     let mut anneal_text = String::new();
                     let mut anneal_calls = Vec::new();
                     let mut anneal_usage = None;
 
-                    self.handle_extraction_failure(
-                        effective_ctx,
-                        system_prompt,
-                        current_prompt,
-                        &detail,
-                        &mut anneal_text,
-                        &mut anneal_calls,
-                        &mut anneal_usage,
-                        &mut anneal_attempts,
-                        tools,
-                    )
-                    .await?;
+                    loop {
+                        match self
+                            .handle_extraction_failure(
+                                effective_ctx,
+                                system_prompt,
+                                current_prompt,
+                                &detail,
+                                &mut anneal_text,
+                                &mut anneal_calls,
+                                &mut anneal_usage,
+                                &mut anneal_attempts,
+                                tools,
+                            )
+                            .await
+                        {
+                            Ok(()) => break,
+                            Err(retry_err)
+                                if anneal_attempts < 2
+                                    && retry_err.is_repairable()
+                                    && matches!(
+                                        retry_err,
+                                        AppError::BadRequest(_)
+                                            | AppError::InternalServerError(_)
+                                    ) =>
+                            {
+                                detail = retry_err.to_string();
+                                continue;
+                            }
+                            Err(retry_err) => return Err(retry_err),
+                        }
+                    }
 
                     let anneal_cost = anneal_usage
                         .as_ref()

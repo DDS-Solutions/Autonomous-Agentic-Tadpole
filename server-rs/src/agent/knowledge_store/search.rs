@@ -75,37 +75,38 @@ impl KnowledgeStore {
             }
 
             // Hydrate full metadata (including cluster_id, confidence, human_confirmed)
-            // from SQLite using a single IN query.
+            // from SQLite using a parameterized QueryBuilder IN clause (SQLx 0.9 SqlSafeStr compliant).
             let hit_ids: Vec<String> = hits.iter().map(|h| h.id.clone()).collect();
-            let placeholders = hit_ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-            let hydrate_sql = format!(
-                r#"SELECT id, text, content_hash, topic, cluster_id, source_node_id,
-                          source_agent_id, confidence, ttl, human_confirmed,
-                          created_at, access_count,
-                          concept_type, title, description, resource_uri, tags,
-                          constraints_json, provenance_chain
-                   FROM knowledge_store_meta
-                   WHERE id IN ({})
-                     AND confidence >= ?
-                     AND (ttl IS NULL OR ttl > ?)
-                     AND (? IS NULL OR cluster_id = ? OR cluster_id IS NULL)
-                     AND (? IS NULL OR concept_type = ?)
-                   ORDER BY confidence DESC"#,
-                placeholders
+            let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+                "SELECT id, text, content_hash, topic, cluster_id, source_node_id, \
+                 source_agent_id, confidence, ttl, human_confirmed, \
+                 created_at, access_count, \
+                 concept_type, title, description, resource_uri, tags, \
+                 constraints_json, provenance_chain \
+                 FROM knowledge_store_meta \
+                 WHERE id IN (",
             );
-            let mut q = sqlx::query(&hydrate_sql);
-            for id in &hit_ids {
-                q = q.bind(id);
+            {
+                let mut separated = qb.separated(", ");
+                for id in &hit_ids {
+                    separated.push_bind(id);
+                }
             }
-            q = q
-                .bind(min_confidence)
-                .bind(now_unix)
-                .bind(req.cluster_id.as_deref())
-                .bind(req.cluster_id.as_deref())
-                .bind(req.concept_type.as_deref())
-                .bind(req.concept_type.as_deref());
+            qb.push(") AND confidence >= ");
+            qb.push_bind(min_confidence);
+            qb.push(" AND (ttl IS NULL OR ttl > ");
+            qb.push_bind(now_unix);
+            qb.push(") AND (");
+            qb.push_bind(req.cluster_id.as_deref());
+            qb.push(" IS NULL OR cluster_id = ");
+            qb.push_bind(req.cluster_id.as_deref());
+            qb.push(" OR cluster_id IS NULL) AND (");
+            qb.push_bind(req.concept_type.as_deref());
+            qb.push(" IS NULL OR concept_type = ");
+            qb.push_bind(req.concept_type.as_deref());
+            qb.push(") ORDER BY confidence DESC");
 
-            let rows = q.fetch_all(&self.pool).await.map_err(|e| {
+            let rows = qb.build().fetch_all(&self.pool).await.map_err(|e| {
                 AppError::InternalServerError(format!("[IKS] search hydration failed: {}", e))
             })?;
 

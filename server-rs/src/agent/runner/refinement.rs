@@ -21,6 +21,7 @@ impl AgentRunner {
         output_text: &mut String,
     ) {
         let is_error = output_text.contains("[TOOL_ERROR]")
+            || output_text.contains("(TOOL FAILURE:")
             || output_text.contains("FAILED:")
             || output_text.contains("Exception:")
             || output_text.contains("SyntaxError:")
@@ -42,7 +43,7 @@ impl AgentRunner {
             let hint = format!(
                 "\n\n🧬 [Evolution Hint]: The autonomously synthesized skill '{}' failed. \
                 You can use 'refactor_synthesized_skill' to fix the Python logic or update the schema. \
-                Use 'get_file_contents' on 'execution/agent_generated/skills/{}.py' to debug the source.",
+                Use 'read_codebase_file' on 'execution/agent_generated/skills/{}.py' to debug the source.",
                 fc.name, fc.name.to_lowercase().replace(' ', "_")
             );
             output_text.push_str(&hint);
@@ -68,7 +69,7 @@ impl AgentRunner {
             } else if is_permission_denied {
                 "Operation blocked by permissions or security policy; verify authority or request approval"
             } else if fc.name.contains("file") || fc.name.contains("read") {
-                "Verify file path existence or check directory with list_dir"
+                "Verify file path existence or inspect directory contents with list_files"
             } else if fc.name.contains("command") || fc.name.contains("exec") {
                 "Check command syntax and arguments before retrying"
             } else {
@@ -161,6 +162,24 @@ mod tests {
         runner.handle_tool_failure_refinement(&ctx, &fc, &mut output);
         assert!(output.contains("🧬 [Evolution Hint]"));
         assert!(output.contains("refactor_synthesized_skill"));
+        assert!(output.contains("read_codebase_file"));
+    }
+
+    #[tokio::test]
+    async fn test_refinement_recognizes_pipeline_tool_failure_and_suggests_list_files() {
+        let state = Arc::new(AppState::new_minimal_mock().await);
+        let runner = AgentRunner::new(state);
+        let ctx = RunContext::default();
+        let fc = ToolCall {
+            name: "read_file".to_string(),
+            args: serde_json::json!({"filename": "missing.rs"}),
+        };
+        let mut output = "(TOOL FAILURE: Invalid path | RECOVERY: Retry | REMEDIATION: check path)".to_string();
+
+        runner.handle_tool_failure_refinement(&ctx, &fc, &mut output);
+        assert!(output.contains("[STRUCTURED_ERROR_FEEDBACK]"));
+        assert!(output.contains("list_files"));
+        assert!(!output.contains("list_dir"));
     }
 }
 

@@ -135,7 +135,7 @@ impl AgentRunner {
     }
 
     /// Evaluates the Aletheia Protocol System 1 Verification Gate for mutation proposals.
-    async fn evaluate_aletheia_gate(
+    pub(crate) async fn evaluate_aletheia_gate(
         &self,
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
@@ -223,6 +223,34 @@ impl AgentRunner {
                 reason,
                 remediation_hint,
             } => {
+                // High blast-radius rejections on surgical `patch_file` or isolated worktree sandboxes
+                // escalate to human Oversight review instead of dead-ending safe refactors.
+                let is_blast_radius_only = reason.contains("exceeds safety threshold");
+                let is_safe_surgical_or_isolated =
+                    fc.name == "patch_file" || ctx.worktree_sandbox.is_some();
+                if is_blast_radius_only && is_safe_surgical_or_isolated {
+                    tracing::warn!(
+                        "⚠️ [Aletheia] High blast radius on '{}' ({}) — escalating surgical/worktree edit to Oversight instead of hard rejection.",
+                        fc.name,
+                        reason
+                    );
+                    self.broadcast_sys(
+                        &format!(
+                            "⚠️ Aletheia Gate: High blast radius on '{}' escalated for review ({})",
+                            fc.name, reason
+                        ),
+                        "warning",
+                        mission_id_opt,
+                    );
+                    validation.oversight_required = true;
+                    validation.oversight_reason = format!(
+                        "Aletheia high blast-radius escalation for surgical/worktree mutation '{}': {}",
+                        fc.name, reason
+                    );
+                    validation.aletheia_verdict = Some("escalated_blast_radius".to_string());
+                    return Ok(());
+                }
+
                 tracing::warn!(
                     "❌ [Aletheia] Mutation proposal for '{}' REJECTED: {} (Hint: {})",
                     fc.name,
