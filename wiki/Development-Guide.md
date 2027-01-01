@@ -138,7 +138,7 @@ npm run docs:api
 
 ## Adding a New Agent Skill
 
-All canonical executable skill audit/validation scripts live under `execution/skills/` (the single source of truth). Agent skill folders in `.agent/skills/` maintain thin dynamic-import forwarding stubs to `execution/skills/` so logic never drifts between copies.
+The 16 consolidated skill audit/validation scripts live canonically under `execution/skills/` (the single source of truth), with `.agent/skills/` maintaining thin dynamic-import forwarding stubs to prevent logic drift (unique helper scripts such as `.agent/skills/vulnerability-scanner/scripts/dependency_analyzer.py` remain under `.agent/skills/`).
 
 ### 1. Create the skill manifest
 

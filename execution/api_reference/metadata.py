@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from .discovery import PUBLIC_PATHS, ROOT, Route
+from .discovery import ROOT, Route
 
 TAG_BY_PREFIX = [
     ("/v1/engine", "engine"),

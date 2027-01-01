@@ -193,7 +193,7 @@ def main():
     print("[convert_rules] Initializing rule conversion pipeline...")
     """Main conversion function"""
     # Paths
-    base_dir = Path(__file__).parent.parent.parent.parent.parent
+    base_dir = Path(__file__).resolve().parents[4]
     rules_dir = base_dir / "others/agent-skills/skills/react-best-practices/rules"
     output_dir = base_dir / ".agent/skills/react-best-practices"
 

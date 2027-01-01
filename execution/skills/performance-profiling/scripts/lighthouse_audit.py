@@ -71,7 +71,7 @@ def get_summary(categories: dict) -> str:
     else:
         return "[X] Poor performance"
 
-if __name__ == "__main__":
+def main() -> None:
     print("[lighthouse_audit] Initializing Lighthouse performance audit...")
 
     if len(sys.argv) < 2:
@@ -80,5 +80,9 @@ if __name__ == "__main__":
 
     result = run_lighthouse(sys.argv[1])
     print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
 
 # Metadata: [lighthouse_audit]

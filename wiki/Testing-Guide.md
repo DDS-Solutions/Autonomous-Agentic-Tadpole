@@ -58,7 +58,7 @@ cargo test --manifest-path server-rs/Cargo.toml -- --nocapture
 | `crates/tadpole-guard` (`cargo test -p tadpole-guard`) | `syn`-based Rust router AST extraction & scheduler invariant checks |
 | `crates/tadpole-sec` (`cargo test -p tadpole-sec`) | `.gitleaks.toml` single-source-of-truth `RegexSet` secret scanner |
 | `server-rs` (`cargo test -p server-rs --lib`) | Routes (`agent` + `agent/tests.rs` incl. live steering, `audio/tests.rs`, `auth`, `benchmarks` readiness probe, `continuity`, `intelligence`, `deploy`, `memory/tests.rs`, `oversight` incl. dual-control restart durability, Policy-as-Code CRUD/simulation, and Admin-gated budget top-up escalations, `skills/tests.rs`, `shutdown`, `token_rotation`), `agent/{mission,runner,continuity/scheduler,runner/parser}/tests.rs`, `error/tests.rs`, `utils/security/tests.rs`, `adapter::worktree` atomic merge/conflict/secret gates, middleware (`auth` tiered scopes, rate limit, CORS), security (Merkle audit, budget metering, shell scanner, `validate_tokenized_command`), swarm decomposition |
-| `server-rs/tests/` (`cargo test --manifest-path server-rs/Cargo.toml --tests`) | End-to-end integration tests (`hardening_remediation`, `intelligence_routes`, `state::boot::mock`) using `AppState::new_minimal_mock()` from `server-rs/src/state/boot/mock.rs` |
+| `server-rs/tests/` (`cargo test --manifest-path server-rs/Cargo.toml --tests`) | End-to-end integration tests (`hardening_remediation`, `intelligence_routes`, `orchestration_e2e`) using `AppState::new_minimal_mock()` from `server-rs/src/state/boot/mock.rs` |
 | `tests/invariants/` (`npm run test:invariants`) | `INV-001` through `INV-009` (`inv_009_command_governance.test.ts`), `INV-SEC-001/002`, and `INV-NEXUS-001` static & runtime invariant gates |
 | `crates/wasm-codec` (`npm run test:wasm`) | Binary MessagePack / WASM telemetry framing |
 
@@ -123,6 +123,7 @@ python -m unittest tests/unit/test_backup_integrity.py -v
 | `test_nexus_occ_scope.py` | Optimistic concurrency control & scope boundary guards |
 | `test_restore_sqlite.py` | Backup restoration, row-count verification & rollback |
 | `test_security_scan.py` | Static secret & shell-injection security scanner |
+| `test_skill_forwarding_stubs.py` | `.agent/skills/` forwarding stubs, fail-closed CLI forwarding & `sync_version.py` path parity |
 | `test_snapshot_state.py` | Snapshot creation and restore |
 | `test_system_one_runner.py` | System-1 local runner orchestration |
 | `test_tadpole_init.py` | First-run `.env` bootstrap & token generation |

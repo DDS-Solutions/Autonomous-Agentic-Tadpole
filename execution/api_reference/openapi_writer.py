@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from .discovery import OPENAPI, Route, current_version, rust_path_to_openapi
 from .metadata import (
-    PUBLIC_PATHS,
     REQUEST_BODY_MAP,
     SUCCESS_RESPONSE_MAP,
     escape_yaml_string,

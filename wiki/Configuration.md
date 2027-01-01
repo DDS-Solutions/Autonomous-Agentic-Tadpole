@@ -157,7 +157,7 @@ NEURAL_TOKEN  string                          required=true   sensitive=true
 PRIVACY_MODE  bool     default=false          required=false
 ```
 
-If a required key is missing or has the wrong type, the engine refuses to start with a descriptive error.
+If a required key is missing or has the wrong type, the engine refuses to start with a descriptive error. (Note: `.env.example` ships with `PRIVACY_MODE=true` for zero-trust sovereign onboarding, while an unset `PRIVACY_MODE` falls back to `false` per `.env.schema`.)
 
 ---
 
@@ -165,6 +165,6 @@ If a required key is missing or has the wrong type, the engine refuses to start 
 
 - **Unified Cargo Workspace**: `.github/dependabot.yml` scans Cargo dependencies from the workspace root (`/`) covering `server-rs` and all `crates/*` members.
 - **License & Advisory Enforcement**: `server-rs/deny.toml` enforces `cargo-deny` advisory, ban, and license gates in CI.
-- **Knowledge Sidecar Hygiene**: `.gitignore` excludes editor knowledge sidecar snapshots (`src/data/knowledge/**/*.resolved*` and `**/*.metadata.json`).
+- **Knowledge Sidecar Hygiene**: `.gitignore` excludes editor knowledge sidecar snapshots (`src/data/knowledge/**/*.resolved*` and `src/data/knowledge/**/*.metadata.json`).
 
 [//]: # (Metadata: [Configuration])

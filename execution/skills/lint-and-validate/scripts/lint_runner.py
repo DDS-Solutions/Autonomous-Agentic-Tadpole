@@ -115,13 +115,15 @@ def run_linter(linter: dict, cwd: Path) -> dict:
         cmd = list(linter["cmd"])
         target_cwd = Path(linter.get("cwd", cwd))
         
-        # Windows compatibility for npm/npx
+        # Windows compatibility for npm/npx without shell=True
         if platform.system() == "Windows":
             if cmd[0] in ["npm", "npx"]:
-                # Force .cmd extension on Windows
                 if not cmd[0].lower().endswith(".cmd"):
                     cmd[0] = f"{cmd[0]}.cmd"
-        
+        resolved = shutil.which(cmd[0])
+        if resolved:
+            cmd[0] = resolved
+
         proc = subprocess.run(
             cmd,
             cwd=str(target_cwd),
@@ -130,7 +132,7 @@ def run_linter(linter: dict, cwd: Path) -> dict:
             encoding='utf-8',
             errors='replace',
             timeout=120,
-            shell=platform.system() == "Windows" # Shell=True often helps with path resolution on Windows
+            shell=False
         )
         
         result["output"] = proc.stdout[:2000] if proc.stdout else ""

@@ -115,10 +115,10 @@ WORKSPACE_ROOT=/correct/path npm run engine
 **Symptom:** Creating or updating a job via `/v1/continuity/jobs` fails with `400 Bad Request` on a cron expression or `metadata` payload.
 
 **Cause:**
-1. `cron 0.18` enforces 6- or 7-field Quartz syntax with day-of-week ordinals `1=SUN..7=SAT` (or shorthands `@hourly`, `@daily`, `@weekly`, `@monthly`) evaluated in UTC via `jiff`.
+1. `compute_next_run` automatically promotes standard 5-field expressions to 6-field (`0 <expr>`), while `cron 0.18` enforces Quartz day-of-week ordinals (`1=SUN..7=SAT`, not POSIX `0=SUN`) and shorthands (`@hourly`, `@daily`, `@weekly`, `@monthly`), evaluated in UTC via `jiff`.
 2. Job `metadata` fails closed if it is not a JSON object (preventing malformed JSON from weakening `accept_mode: Observe` to `Auto`).
 
-**Fix:** Supply a valid 6/7-field Quartz cron expression (e.g. `0 0 0 * * SUN` or `@weekly`) and ensure `metadata` is a JSON object `{}` or omitted.
+**Fix:** Supply a valid 5-, 6-, or 7-field expression using Quartz day-of-week ordinals `1=SUN..7=SAT` (e.g. `0 0 0 * * SUN`, `0 9 * * *`, or `@weekly`) and ensure `metadata` is a JSON object `{}` or omitted.
 
 ---
 

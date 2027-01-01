@@ -109,7 +109,7 @@ def is_test_path(path: Path) -> bool:
         return True
     # Check specific filename conventions
     name = path.name.lower()
-    if name.endswith(('_test.py', '.test.ts', '.test.tsx', '.test.js', '.spec.ts', '.spec.js')):
+    if name == 'tests.rs' or name.endswith(('_tests.rs', '_test.py', '.test.ts', '.test.tsx', '.test.js', '.spec.ts', '.spec.js')):
         return True
     if name.startswith(('test_', 'spec_')):
         return True

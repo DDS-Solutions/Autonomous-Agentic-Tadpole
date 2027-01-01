@@ -63,7 +63,7 @@ PATHS = {
     "crates/tadpole-sec/Cargo.toml": r'^version\s*=\s*"([^"]+)"',
     "crates/tadpole-types/Cargo.toml": r'^version\s*=\s*"([^"]+)"',
     "crates/tadpole-intelligence/Cargo.toml": r'^version\s*=\s*"([^"]+)"',
-    "server-rs/src/error.rs": r'TadpoleOS/([0-9.]+)',
+    "server-rs/src/error/tests.rs": r'TadpoleOS/([0-9.]+)',
     "server-rs/src/test_support.rs": r'TadpoleOS/([0-9.]+)',
     "server-rs/src/security/sandbox.rs": r'tadpole-os:([0-9.]+)',
     "docker-compose.yml": r'tadpole-os:([0-9.]+)',

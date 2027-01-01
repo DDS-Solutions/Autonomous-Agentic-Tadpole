@@ -16,7 +16,6 @@ _SPEC.loader.exec_module(_MODULE)
 globals().update({k: v for k, v in vars(_MODULE).items() if not k.startswith("__")})
 
 if __name__ == "__main__":
-    if hasattr(_MODULE, "main"):
-        _MODULE.main()
+    _MODULE.main()
 
 # Metadata: [lint_runner]

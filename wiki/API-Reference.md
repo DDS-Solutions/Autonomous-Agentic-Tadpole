@@ -193,7 +193,7 @@ Loopback callers receive full system diagnostics (cached for 3s); non-loopback p
 |--------|----------|-------------|
 | `GET` | `/v1/intelligence/graph` | Full symbol dependency graph (query: `path_prefix`, `max_nodes` clamped to `MAX_GRAPH_NODES`) |
 | `POST` | `/v1/intelligence/graph/rebuild` | Rebuild AST symbol graph from workspace (`Admin`; query: `dry_run`) |
-| `GET` | `/v1/intelligence/blast-radius` | Calculate change impact radius (query: `name`, `path`, `limit`) |
+| `GET` | `/v1/intelligence/blast-radius` | Calculate change impact radius (query: `name`, `path`, `limit` clamped to `MAX_GRAPH_NODES`) |
 | `GET` | `/v1/intelligence/resolve` | Resolve dependent symbols for token budget (query: `name`, `path`, `budget` clamped to `32768`) |
 | `GET` | `/v1/intelligence/impacted-tests` | Identify test files impacted by modified source path (query: `path`, optional `name` defaulting to `*`) |
 

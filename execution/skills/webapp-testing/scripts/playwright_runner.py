@@ -151,7 +151,7 @@ def run_accessibility_check(url: str) -> dict:
     return result
 
 
-if __name__ == "__main__":
+def main() -> None:
     print("[playwright_runner] Initializing Playwright browser test suite...")
     if len(sys.argv) < 2:
         print(json.dumps({
@@ -163,16 +163,20 @@ if __name__ == "__main__":
             ]
         }, indent=2))
         sys.exit(1)
-    
+
     url = sys.argv[1]
     take_screenshot = "--screenshot" in sys.argv
     check_a11y = "--a11y" in sys.argv
-    
+
     if check_a11y:
         result = run_accessibility_check(url)
     else:
         result = run_basic_test(url, take_screenshot)
-    
+
     print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
 
 # Metadata: [playwright_runner]

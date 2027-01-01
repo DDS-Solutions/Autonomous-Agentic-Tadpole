@@ -161,6 +161,11 @@ def main():
 
     if routes_agent_rs.exists():
         code = routes_agent_rs.read_text(encoding="utf-8")
+        # Include focused sibling implementation modules after routes/agent decomposition,
+        # excluding sibling unit test files.
+        for module in sorted(routes_agent_rs.with_suffix("").glob("*.rs")):
+            if module.name != "tests.rs" and not module.name.endswith("_tests.rs"):
+                code += "\n" + module.read_text(encoding="utf-8")
         all_errors.extend(check_c4_spawn_handle_race(code))
         all_errors.extend(check_c5_untrusted_auth_bypass(code))
     else:
