@@ -22,7 +22,9 @@ import { lazy } from 'react';
 
 const Detached_Swarm_Pulse = lazy(() => import('./pages/Detached_Swarm_Pulse'));
 const Detached_Shell = lazy(() => import('./pages/detached_shell'));
-import { SovereignChat } from './components/SovereignChat';
+const SovereignChat = lazy(() =>
+  import('./components/SovereignChat').then(m => ({ default: m.SovereignChat }))
+);
 
 import { i18n } from './i18n';
 

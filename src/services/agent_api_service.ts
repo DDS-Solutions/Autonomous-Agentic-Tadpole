@@ -33,6 +33,38 @@ import { use_provider_store } from '../stores/provider_store';
 import { use_vault_store } from '../stores/vault_store';
 import { use_model_store, type Model_Entry } from '../stores/model_store';
 import { event_bus } from './event_bus';
+
+export interface AgentSkillSubscription {
+    id: string;
+    agentId: string;
+    skillId: string;
+    approvedAt?: number | null;
+    scopeHash: string;
+    subscriptionStatus: string;
+    installedAt?: number | null;
+    lastUpdatedAt?: number | null;
+    notes?: string | null;
+}
+
+export interface AgentMaintenanceDimension {
+    score: number;
+    status: string;
+    details: string;
+}
+
+export interface AgentMaintenanceReport {
+    agentId: string;
+    overallScore: number;
+    status: string;
+    capabilityDrift: AgentMaintenanceDimension;
+    memoryHealth: AgentMaintenanceDimension;
+    rateLimits: AgentMaintenanceDimension;
+    latency: AgentMaintenanceDimension;
+    errorRate: AgentMaintenanceDimension;
+    budgetHeadroom: AgentMaintenanceDimension;
+    dependencyHealth: AgentMaintenanceDimension;
+    evaluatedAt: number;
+}
 import { track_operation } from '../utils/telemetry';
 import { serialize_agent_update } from '../domain/agents/serializers';
 import { serialize_role } from '../domain/roles/normalizer';
@@ -424,8 +456,7 @@ export const agent_api_service = {
     /**
      * Fetches skill subscriptions for a given agent.
      */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    get_subscribed_skills: async (agent_id: string): Promise<any[]> => {
+    get_subscribed_skills: async (agent_id: string): Promise<AgentSkillSubscription[]> => {
         return api_request(`/v1/agents/${agent_id}/skills/subscribed`, { method: 'GET' });
     },
 
@@ -460,8 +491,7 @@ export const agent_api_service = {
         lastSuccessfulRun?: number;
         contextVersion: number;
         contextPacket: Record<string, unknown>;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        subscribedSkills: any;
+        subscribedSkills: unknown;
         notes?: string;
     }> => {
         return api_request(`/v1/agents/${agent_id}/status-ledger`, { method: 'GET' });
@@ -487,16 +517,14 @@ export const agent_api_service = {
     /**
      * Fetches the maintenance report for a given agent.
      */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    get_agent_maintenance_report: async (agent_id: string): Promise<any> => {
+    get_agent_maintenance_report: async (agent_id: string): Promise<AgentMaintenanceReport> => {
         return api_request(`/v1/agents/${agent_id}/maintenance-report`, { method: 'GET' });
     },
 
     /**
      * Fetches the overall token burn and cost report.
      */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    get_token_burn_report: async (): Promise<any> => {
+    get_token_burn_report: async (): Promise<Record<string, unknown>> => {
         return api_request(`/v1/oversight/token-burn`, { method: 'GET' });
     }
 };

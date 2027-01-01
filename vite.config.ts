@@ -125,6 +125,12 @@ export default defineConfig({
             ) {
               return 'vendor-markdown';
             }
+            if (id.includes('onnxruntime-web')) {
+              return 'vendor-onnx';
+            }
+            if (id.includes('@huggingface/transformers')) {
+              return 'vendor-transformers';
+            }
             if (id.includes('@msgpack/msgpack')) return 'vendor-utils';
             if (id.includes('lucide-react')) return 'vendor-ui';
             if (id.includes('zustand')) return 'vendor-state';

@@ -74,8 +74,9 @@ class I18n {
    * @param params - Optional parameters for interpolation or {{returnObjects: true}} to get raw JSON chunks.
    * @returns The localized string or object.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  t(key: string, params?: Record<string, string | number> | TOptions): any {
+  t<T = Record<string, unknown>>(key: string, params: TOptions & { returnObjects: true }): T;
+  t(key: string, params?: Record<string, string | number> | TOptions): string;
+  t(key: string, params?: Record<string, string | number> | TOptions): unknown {
     if (!key) return '';
 
     let result: unknown;
@@ -90,10 +91,8 @@ class I18n {
       found = true;
       
       for (const k of keys) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (result && typeof result === 'object' && k in (result as Record<string, any>)) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          result = (result as Record<string, any>)[k];
+        if (result && typeof result === 'object' && k in (result as Record<string, unknown>)) {
+          result = (result as Record<string, unknown>)[k];
         } else {
           found = false;
           break;
@@ -105,16 +104,13 @@ class I18n {
         const fallbackKeys = key.split('.');
         const firstKey = fallbackKeys[0];
         for (const [moduleName, moduleContent] of Object.entries(this.data)) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          if (moduleContent && typeof moduleContent === 'object' && firstKey in (moduleContent as Record<string, any>)) {
+          if (moduleContent && typeof moduleContent === 'object' && firstKey in (moduleContent as Record<string, unknown>)) {
             // Try to resolve the full path starting from this module
-            let fallbackResult = moduleContent;
+            let fallbackResult: unknown = moduleContent;
             let fallbackFound = true;
             for (const k of fallbackKeys) {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              if (fallbackResult && typeof fallbackResult === 'object' && k in (fallbackResult as Record<string, any>)) {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                fallbackResult = (fallbackResult as Record<string, any>)[k];
+              if (fallbackResult && typeof fallbackResult === 'object' && k in (fallbackResult as Record<string, unknown>)) {
+                fallbackResult = (fallbackResult as Record<string, unknown>)[k];
               } else {
                 fallbackFound = false;
                 break;
