@@ -45,9 +45,15 @@ class SkillRegistry:
             print(f"[Registry] [SkillRegistry] Warning: Skills directory {self.skills_dir} does not exist.", file=sys.stderr)
             return
 
-        # Recursively find all .py files
-        for py_file in self.skills_dir.rglob("*.py"):
+        # Discover modular BaseSkill plugins (*_skill.py), skipping standalone CLI
+        # scripts under `scripts/` and example/demo plugins unless explicitly enabled.
+        enable_examples = os.environ.get("TADPOLE_ENABLE_EXAMPLE_SKILLS", "false").lower() in ("true", "1")
+        for py_file in sorted(self.skills_dir.rglob("*_skill.py")):
             if py_file.name.startswith("__"):
+                continue
+            if "scripts" in py_file.relative_to(self.skills_dir).parts:
+                continue
+            if py_file.name.startswith("example_") and not enable_examples:
                 continue
                 
             try:

@@ -31,16 +31,21 @@ class VerifyContextSkill(BaseSkill):
 
     async def execute(self, args: Dict[str, Any]) -> str:
         scan_path = args.get("path", ".")
-        
-        workspace_root = os.environ.get("WORKSPACE_ROOT", os.getcwd())
-        if not os.path.isabs(scan_path):
-            scan_path = os.path.join(workspace_root, scan_path)
 
-        self.log(f"Auditing AI context in {scan_path}")
-        
-        # We'll import the logic from the script
-        # Note: In a real production environment, we'd refactor the script to be a proper package
-        script_path = Path(workspace_root) / "execution" / "verify_ai_context.py"
+        # Resolve and strictly contain path inside canonical WORKSPACE_ROOT (prevents traversal & symlink escapes)
+        workspace_root = Path(os.environ.get("WORKSPACE_ROOT", os.getcwd())).resolve()
+        candidate = Path(scan_path)
+        scan_root = (
+            (workspace_root / candidate).resolve()
+            if not candidate.is_absolute()
+            else candidate.resolve()
+        )
+        if not scan_root.is_relative_to(workspace_root):
+            return "Execution Blocked: path resides outside workspace boundary."
+
+        self.log(f"Auditing AI context in {scan_root}")
+
+        script_path = workspace_root / "execution" / "verify_ai_context.py"
         
         try:
             import importlib.util
@@ -57,7 +62,6 @@ class VerifyContextSkill(BaseSkill):
             from datetime import datetime
             
             results = []
-            scan_root = Path(scan_path).resolve()
             
             for root, dirs, files in os.walk(scan_root):
                 dirs[:] = [d for d in dirs if d not in module.SKIP_DIRS]

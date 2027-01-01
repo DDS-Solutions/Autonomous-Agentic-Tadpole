@@ -141,13 +141,25 @@ def load_skills():
         except Exception as e:
             print(f"⚠️ [MCPHost] Failed to load skill manifest '{json_file.name}': {e}", file=sys.stderr)
 
-    # 2. Load Modular Class-based Skills
+    # 2. Load Modular Class-based Skills (deduplicating against legacy manifests by name)
     _SKILL_REGISTRY.discover_skills()
+    seen_names = {
+        (t.name if hasattr(t, "name") else t.get("name"))
+        for t in _TOOLS_CACHE
+    }
     for tool_def in _SKILL_REGISTRY.get_all_tools():
+        tool_name = tool_def["name"]
+        if tool_name in seen_names:
+            # Replace legacy entry with modular BaseSkill metadata to avoid duplicate tool registration
+            _TOOLS_CACHE[:] = [
+                t for t in _TOOLS_CACHE
+                if (t.name if hasattr(t, "name") else t.get("name")) != tool_name
+            ]
+        seen_names.add(tool_name)
         if HAS_MCP and types is not None:
             _TOOLS_CACHE.append(
                 types.Tool(
-                    name=tool_def["name"],
+                    name=tool_name,
                     description=tool_def["description"],
                     inputSchema=tool_def["schema"]
                 )
@@ -178,6 +190,15 @@ async def handle_call_tool(
 
     # 1. Try Modular Class-based Registry first (Faster/Modern)
     if name in _SKILL_REGISTRY.skills:
+        # Security: Default-Deny Host Skill Execution Alignment (SEC-05)
+        # Modular BaseSkill plugins execute in-process on the host and must honor
+        # the same explicit opt-in boundary as legacy subprocess skills.
+        allow_host = os.environ.get("ALLOW_HOST_SKILL_EXECUTION", "false").lower() in ("true", "1")
+        if not allow_host:
+            return [_format_text_response(
+                "Execution Blocked: Unsandboxed host execution is disabled by default. "
+                "Set ALLOW_HOST_SKILL_EXECUTION=true in the environment to permit MCP skill runs on the host."
+            )]
         result = await _SKILL_REGISTRY.call_skill(name, arguments or {})
         return [_format_text_response(result)]
 
@@ -242,22 +263,34 @@ async def handle_call_tool(
     if exe_name in ("python", "python3", "python.exe", "python3.exe"):
         cmd_parts[0] = sys.executable
 
-    # Security: Reject unreviewed inline execution flags (-c, -e, --command, -m)
-    disallowed_flags = {"-c", "-e", "--command", "-m"}
-    if any(flag in disallowed_flags for flag in cmd_parts[1:]):
-        return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
+    # Security: Reject unreviewed inline execution flags (-c, -e, --command, -m, -i, stdin '-')
+    # including combined short-flag forms like `-c"..."`, `-mhttp.server`, or `-uc`.
+    disallowed_exact = {"-c", "-e", "--command", "-m", "-i", "-"}
+    disallowed_prefixes = ("-c", "-e", "-m", "--command=")
+    for token in cmd_parts[1:]:
+        lower_tok = token.lower()
+        if lower_tok in disallowed_exact or lower_tok.startswith(disallowed_prefixes):
+            return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
+        # Also block bundled short option clusters containing c/e/m/i (e.g., `-uc`)
+        if token.startswith("-") and not token.startswith("--") and any(ch in token[1:].lower() for ch in ("c", "e", "m", "i")):
+            return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
 
-    # Security: Verify script resides within workspace root boundary
-    if len(cmd_parts) > 1 and not cmd_parts[1].startswith("-"):
-        script_path = Path(cmd_parts[1])
-        if not script_path.is_absolute():
-            script_path = (Path(workspace_root) / script_path).resolve()
-        else:
-            script_path = script_path.resolve()
-        try:
-            script_path.relative_to(Path(workspace_root).resolve())
-        except ValueError:
-            return [_format_text_response(f"Execution Blocked: Target script '{cmd_parts[1]}' resides outside workspace boundary.")]
+    # Security: Locate the first positional script argument (skipping safe interpreter flags
+    # like `-u` or `-B`) and verify it resides strictly inside the canonical workspace root.
+    positional_scripts = [tok for tok in cmd_parts[1:] if not tok.startswith("-")]
+    if not positional_scripts:
+        return [_format_text_response("Execution Blocked: Python execution command must target a script inside the workspace boundary.")]
+    target_script = positional_scripts[0]
+    script_path = Path(target_script)
+    resolved_root = Path(workspace_root).resolve()
+    if not script_path.is_absolute():
+        script_path = (resolved_root / script_path).resolve()
+    else:
+        script_path = script_path.resolve()
+    try:
+        script_path.relative_to(resolved_root)
+    except ValueError:
+        return [_format_text_response(f"Execution Blocked: Target script '{target_script}' resides outside workspace boundary.")]
 
     # Security: Default-Deny Host Skill Execution Alignment (SEC-05)
     # Align with server-rs SandboxConfig: require explicit host execution permission
