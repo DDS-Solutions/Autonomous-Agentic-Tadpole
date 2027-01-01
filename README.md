@@ -16,7 +16,8 @@
 
 **A local-first operating system for autonomous agent swarms, governed execution, model operations, and live mission telemetry.**
 
-[![Rust](https://img.shields.io/badge/Rust-2021-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Version](https://img.shields.io/badge/Version-1.1.59-10B981?style=for-the-badge)](version.json)
+[![Rust](https://img.shields.io/badge/Rust-1.99%2B%20(2021)-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
@@ -174,9 +175,9 @@ flowchart LR
 
 Prerequisites:
 
-- Node.js and npm compatible with the checked-in `package-lock.json`.
-- Rust toolchain for `server-rs`.
-- Python 3 for scripts in `execution/`.
+- **Node.js ≥ 22** and npm compatible with the checked-in `package-lock.json`.
+- **Rust 1.99.0+ (2021 edition)** toolchain for `server-rs` and workspace crates.
+- **Python 3.10+** for scripts in `execution/`.
 - Optional: Ollama or cloud provider API keys for model execution.
 
 Install dependencies:
@@ -185,13 +186,19 @@ Install dependencies:
 npm install
 ```
 
-Create local environment config:
+Bootstrap local environment config (recommended — generates a 64-hex `NEURAL_TOKEN`, probes Ollama/Docker, and writes a hardened `.env`):
+
+```bash
+npm run init
+# Non-interactive option:
+python execution/tadpole_init.py --non-interactive --preset hybrid
+```
+
+Or configure `.env` manually from `.env.example`:
 
 ```bash
 cp .env.example .env
 ```
-
-Set engine security and execution parameters in `.env`:
 
 ```ini
 NEURAL_TOKEN=your-secret-token
@@ -202,7 +209,7 @@ USE_SANDBOX_DOCKER=true          # Recommended: containerized execution
 # ALLOW_HOST_SKILL_EXECUTION=true # Explicitly permit unsandboxed host fallback
 ```
 
-Start the Rust engine:
+Start the Rust engine (runs via `scripts/cargo_runner.cjs`, automatically handling Windows `RUSTC_WRAPPER` normalization):
 
 ```bash
 npm run engine
@@ -216,8 +223,9 @@ npm run dev
 
 Open:
 
-- Dashboard: `http://localhost:5173`
-- Engine health: `http://127.0.0.1:8000/v1/engine/health`
+- Dashboard: `http://localhost:5173` (fresh installs launch the 4-step **First-Run Setup Wizard** in 6-view **Focus Mode**; press `Ctrl+Shift+E` anytime for all 18 **Expert Mode** views)
+- Engine health: `http://127.0.0.1:8000/v1/engine/health` (full diagnostics on loopback; minimal heartbeat to non-loopback peers)
+- Readiness probe: `POST /v1/benchmarks/readiness`
 
 On Windows, these helpers wrap the same flow:
 
@@ -254,18 +262,21 @@ The engine boot path starts in `server-rs/src/main.rs`, initializes environment 
 | Path | Purpose |
 | --- | --- |
 | `src/` | React dashboard, stores, hooks, components, services, contracts, pages, tests |
-| `server-rs/src/` | Rust API, agent runner, AppState hubs, actors, middleware, routes, telemetry, security |
-| `server-rs/migrations/` | SQLite schema migrations |
-| `execution/` | Python execution layer, MCP host, skill manifests, verification and audit utilities |
+| `server-rs/src/` | Rust API, agent runner, AppState hubs, actors, middleware, routes, telemetry, security — organized in **Rust 2018 sibling-module layout** (`<module>.rs` + `<module>/*.rs` + `<module>/tests.rs`) preserving static-guard path contracts |
+| `server-rs/migrations/` | 48 SQLite schema migrations |
+| `server-rs/tests/` | Rust integration test crates (`hardening_remediation`, `intelligence_routes`, `orchestration_e2e`) |
+| `execution/` | Python execution layer, MCP host, JSON skill manifests, `execution/api_reference/` modular OpenAPI generator, `execution/skills/` (canonical home for all 16 consolidated skill audit/validation scripts, with fail-closed forwarding stubs in `.agent/skills/`), and sovereign guards (`parity_guard.py`, `verify_ai_context.py`, `nexus_adversarial_guard.py`, `security_scan.py`) |
 | `execution/core/` | Modular skill framework foundation |
 | `directives/` | Governance, identity, orchestration, and provider operating instructions |
-| `docs/` | Architecture, operations, API reference, OpenAPI, and security docs |
+| `docs/` | Architecture, operations, API reference, OpenAPI, ADRs, VitePress site, and security docs |
+| `wiki/` | 10 developer and operator wiki guides (`wiki/Home.md`) |
+| `monitoring/` | Prometheus alert rules (`monitoring/alerts.yml`) and pre-built Grafana dashboard |
 | `data/` | Local runtime data (initialized on first boot with SQLite database `tadpole.db` and agent/model seed configs) |
-| `crates/` | Workspace crates: domain DTOs (`crates/tadpole-types`), AST/graph intelligence (`crates/tadpole-intelligence`), WASM binary pulse codec (`crates/wasm-codec`), Rust AST guard (`crates/tadpole-guard`), and `.gitleaks.toml`-backed secret scanner (`crates/tadpole-sec`) |
-| `starter_kits/` | Ready-to-deploy multi-agent swarms and domain workflows |
-| `scripts/` | Cargo runner, deployment/rollback scripts, database backup/recovery, and persistence verification utilities |
+| `crates/` | Workspace crates: domain DTOs & canonical `crates/tadpole-types/src/capability_patterns.json` (`crates/tadpole-types`), AST/graph intelligence (`crates/tadpole-intelligence`), WASM binary pulse codec (`crates/wasm-codec`), Rust AST guard (`crates/tadpole-guard`), and `.gitleaks.toml`-backed secret scanner (`crates/tadpole-sec`) |
+| `starter_kits/` | 4 ready-to-deploy multi-agent swarms and domain workflows (`customer_success`, `explorer_scout`, `finance_compliance`, `marketing_growth`) |
+| `scripts/` | Cargo runner (`scripts/cargo_runner.cjs`), deployment/rollback scripts, database backup/recovery, and persistence verification utilities |
 | `dist/` | Production dashboard build served by the Rust engine |
-| `tests/` | Shared test setup (`tests/setup.ts`), Playwright e2e (`tests/e2e/`), executable invariant gates (`tests/invariants/`), Python unit tests (`tests/unit/`), and mission benchmark harness (`tests/mission_bench/`) |
+| `tests/` | Shared test setup (`tests/setup.ts`), Playwright E2E (`tests/e2e/`), 12 executable invariant gates / 50 tests (`tests/invariants/`), 16 Python unit test modules / 83 tests (`tests/unit/`), and 5-scenario mission benchmark harness (`tests/mission_bench/`) |
 
 ## Dashboard Surface
 
@@ -296,46 +307,46 @@ Detached windows are available at `/detached-view`, `/detached/swarm-pulse`, and
 
 ## API
 
-The Rust engine binds to `127.0.0.1:8000` by default. Application APIs are nested under `/v1` alongside root operational endpoints `/health` and `/metrics`.
+The Rust engine binds to `127.0.0.1:8000` by default and exposes **156 routes** across `/v1`, `/health`, and `/metrics` (auto-synchronized with `docs/openapi.yaml` and `docs/API_REFERENCE.md` via `npm run docs:api`).
 
 Public routes:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Engine health check (root unauthenticated ping) |
-| `GET` | `/v1/engine/health` | Engine health check (unauthenticated ping) |
+| `GET` | `/health` | Engine health check (full diagnostics on loopback, minimal heartbeat to non-loopback peers) |
+| `GET` | `/v1/engine/health` | Engine health check (same loopback-aware diagnostics, 3s cache) |
 
-Protected route groups and WebSocket streams:
+Protected route groups and WebSocket streams (enforcing tiered `ReadOnly` / `Operator` / `Admin` RBAC via `server-rs/src/middleware/auth.rs`):
 
 | Prefix / Route | Purpose |
 | --- | --- |
 | `/metrics` | Prometheus metrics scrape endpoint (`Authorization: Bearer <token>`) |
 | `/v1/engine/ws` | Live mission telemetry WebSocket stream (`Sec-WebSocket-Protocol: bearer.<token>`) |
 | `/v1/engine/live-voice` | Live voice audio WebSocket stream (`Sec-WebSocket-Protocol: bearer.<token>`) |
-| `/v1/agents` | Agent CRUD, graph, tasks, pause/resume, memory, ledger, claims, receipts |
+| `/v1/agents` | Agent CRUD, graph, tasks, pause/resume, live mid-flight steering (`steer`), memory, ledger, claims, receipts |
 | `/v1/a2a` | Agent-to-Agent Two-Phase Commit (2PC) budget transfer ledger (`prepare`, `commit`, `rollback`) |
-| `/v1/oversight` | Decisions, governance settings, ledger, quotas, audit trail, health, policy, token burn |
+| `/v1/oversight` | Decisions, governance settings, ledger, quotas, audit trail, health, declarative `policy-rules` (`Admin`) + dry-run `policies/simulate` (`ReadOnly`+), structured `escalations` (`Admin` `top_up_budget`), token burn |
 | `/v1/infra` | Node discovery and infrastructure nodes |
-| `/v1/model-manager` | Providers, models, catalog, pulls, provider tests |
-| `/v1/skills` | Skill manifests, MCP tools, imports, promotion, scripts, workflows, hooks |
-| `/v1/benchmarks` | Benchmark definitions, runs, and history |
-| `/v1/continuity` | Scheduled jobs and workflows |
+| `/v1/model-manager` | Providers, models, catalog, pulls, provider tests (`Admin` mutations) |
+| `/v1/skills` | Skill manifests, MCP tools, imports, promotion, scripts, workflows, hooks (`Admin` mutations & MCP execute) |
+| `/v1/benchmarks` | Benchmark definitions, runs, history, and 4-probe Overlord Readiness check (`/v1/benchmarks/readiness`) |
+| `/v1/continuity` | Scheduled jobs (`cron 0.18` + `jiff` UTC, fail-closed `metadata`) and workflows (`Admin` mutations; `404`/`409` relational errors) |
 | `/v1/docs` | Knowledge docs and operations manual |
 | `/v1/system` | Compute profile and system introspection |
-| `/v1/governance` | Blueprints and sovereign manifest |
-| `/v1/sovereign` | Mission session tree and branch state |
+| `/v1/governance` | Blueprints (`Admin` mutations) and sovereign manifest |
+| `/v1/sovereign` | Mission session tree, branch state, revert, and historical CAS checkpoint `replay` |
 | `/v1/cas` | Lean read-only file revision history for diff observability |
-| `/v1/missions` | Mission run catalog, cryptographic flight dossier, and retention pinning |
-| `/v1/intelligence` | High-fidelity symbol graph mapping and dependent blast-radius analytics |
+| `/v1/missions` | Mission run catalog, cryptographic flight dossier (`mandate_scorecard`), retention pinning, and isolated Git `worktrees` (`Admin` `merge`, `Operator` `discard`) |
+| `/v1/intelligence` | High-fidelity symbol graph (`graph`, `Admin`-gated `graph/rebuild`), clamped `blast-radius`, budgeted `resolve`, and `impacted-tests` |
 | `/v1/knowledge` | Sovereign knowledge base nodes, edges, peers, and synthesis |
 | `/v1/iacp` | Inter-Agent Communication Protocol (negotiate, hire) |
 | `/v1/search/memory` | Global memory search |
 | `/v1/memory/search/bm25` | High-speed BM25 lexical repository and doc search |
 | `/v1/memory/search/hybrid` | Hybrid RAG Triad RRF fusion (Vector + BM25 + TrustGraph) |
 | `/v1/env-schema` | Runtime environment schema |
-| `/v1/engine/*` | Deploy, pre-PR, kill, shutdown, audio capabilities, transcribe, speak, template catalog/install/uninstall |
-| `/v1/api/pull` | Authenticated Ollama model pull proxy |
-| `/v1/mcp/*` | MCP SSE and message bridge |
+| `/v1/engine/*` | Deploy, pre-PR, kill, shutdown (`Admin`), audio capabilities, transcribe, speak, template catalog/install/uninstall |
+| `/v1/api/pull` | Authenticated Ollama model pull proxy (`Admin`) |
+| `/v1/mcp/*` | MCP SSE and message bridge (`Admin` on `/v1/mcp/message`) |
 
 Protected routes require:
 
@@ -357,7 +368,7 @@ BM25 lexical search (`/v1/memory/search/bm25`), TrustGraph entity traversal, and
 | --- | --- |
 | `npm run init` | Secret-safe Day-1 workspace bootstrapper (`execution/tadpole_init.py`) |
 | `npm run dev` | Start Vite on port 5173 |
-| `npm run engine` | Run the Rust engine via Cargo |
+| `npm run engine` | Run the Rust engine via `scripts/cargo_runner.cjs` |
 | `npm run build` | Type-check and build the frontend |
 | `npm run lint` | Run ESLint |
 | `npm run typecheck:ts7` | Type-check frontend with TypeScript 7 compiler |
@@ -371,7 +382,7 @@ BM25 lexical search (`/v1/memory/search/bm25`), TrustGraph entity traversal, and
 | `npm run test:wasm` | Run WASM codec test suites |
 | `npm run wasm:build` | Build WASM binary package with wasm-pack |
 | `npm run preview` | Preview the Vite build |
-| `npm run docs:api` | Regenerate `docs/openapi.yaml` and `docs/API_REFERENCE.md` from `server-rs/src/router.rs` |
+| `npm run docs:api` | Regenerate `docs/openapi.yaml` and `docs/API_REFERENCE.md` via `execution/api_reference/` |
 | `npm run docs:parity` | Run documentation/API/version parity checks |
 | `npm run db:backup` | Hot backup SQLite database via WAL-safe connection `.backup()` API |
 | `npm run db:restore` | Restore SQLite database with SHA-256 verification |
@@ -392,11 +403,13 @@ Common environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NEURAL_TOKEN` | Required | Bearer token for protected API routes (Operator scope when `NEURAL_TOKEN_ADMIN` is set) |
-| `NEURAL_TOKEN_ADMIN` | Optional | Dedicated Admin-scope token required for destructive host/deploy/script-mutation routes |
-| `NEURAL_TOKEN_READONLY` | Optional | Read-only scope token restricted to `GET`/`HEAD` observability endpoints |
-| `NEURAL_TOKEN_OLD` | Optional | Previous token kept valid during zero-downtime rotation |
+| `NEURAL_TOKEN` | Required | Bearer token for protected API routes (`Operator` scope when `NEURAL_TOKEN_ADMIN` is set; `Admin` fallback otherwise for local dev) |
+| `NEURAL_TOKEN_ADMIN` | Optional | Dedicated Admin-scope token required for destructive host, deploy, policy, worktree-merge, graph-rebuild, continuity, and script-mutation routes |
+| `NEURAL_TOKEN_READONLY` | Optional | Read-only scope token restricted to `GET`/`HEAD` observability endpoints and dry-run policy simulation |
+| `NEURAL_TOKEN_OLD` | Optional | Previous token kept valid only during the bounded rotation grace window |
 | `NEURAL_TOKEN_NEW` | Optional | Replacement token staged during rotation grace window |
+| `NEURAL_TOKEN_ROTATED_AT` | Optional | Unix epoch timestamp (`u64` seconds) marking rotation start (fail-closed if unset or expired) |
+| `NEURAL_TOKEN_GRACE_SECS` | `3600` | Grace window length in seconds during which `NEURAL_TOKEN_OLD` remains valid |
 | `NEURAL_ENGINE_ACCESS_TOKEN` | Required alternative | Alternate auth token accepted by the engine |
 | `ALLOWED_ORIGINS` | Local dev origins | Comma-separated origin allow-list; use `*` only for wildcard troubleshooting with credentials disabled |
 | `PORT` | `8000` | Engine port |
@@ -419,14 +432,16 @@ Common environment variables:
 | `TOKIO_MAX_BLOCKING_THREADS` | `32` | Tokio max blocking threads for blocking tasks |
 | `TOKIO_THREAD_STACK_SIZE_MB` | `4` | Stack size per worker thread in MB |
 
-Provider keys supported by `.env.example`:
+Provider keys and local inference settings supported by `.env.example`:
 
 - `OPENAI_API_KEY`
 - `ANTHROPIC_API_KEY`
 - `GOOGLE_API_KEY`
 - `GROQ_API_KEY`
 - `DEEPSEEK_API_KEY`
+- `INCEPTION_API_KEY`
 - `REPLICATE_API_KEY`
+- `OLLAMA_HOST` (`http://localhost:11434`), `OLLAMA_MODEL` (`gemma4:e4b`), `INFERENCE_CONCURRENCY` (`4`)
 
 ## Production Build
 
@@ -482,29 +497,37 @@ cargo run --manifest-path server-rs/Cargo.toml --features vector-memory,neural-a
 
 ## Verification
 
-Frontend tests:
+Frontend invariants, type-check, lint, unit tests, and production build:
 
 ```bash
-npm run test
+npm run test:invariants
+npx tsc -b && npm run lint && npm run test && npm run build
 ```
 
-Frontend type-check and production build:
+Rust workspace tests, WASM codec tests, and Clippy (`-D warnings`):
 
 ```bash
-npm run build
+npm run test:rust
+npm run test:wasm
+node scripts/cargo_runner.cjs test -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec
+node scripts/cargo_runner.cjs clippy --manifest-path server-rs/Cargo.toml -- -D warnings
 ```
 
-Rust tests:
+Python unit tests, sovereign guards, and OpenAPI parity:
 
 ```bash
-cargo test --manifest-path server-rs/Cargo.toml
+npm run test:py
+python execution/parity_guard.py
+python execution/verify_ai_context.py .
+python execution/nexus_adversarial_guard.py
+python execution/security_scan.py
+python execution/sync_version.py
+npm run docs:api && git diff --exit-code docs/openapi.yaml docs/API_REFERENCE.md
 ```
 
-Python-side verification utilities:
+Additional audit orchestrators:
 
 - `execution/verify_all.py`
-- `execution/verify_ai_context.py`
-- `execution/parity_guard.py`
 - `execution/sovereign_audit.py`
 
 ## Documentation
@@ -516,24 +539,29 @@ Python-side verification utilities:
 | API reference | `docs/API_REFERENCE.md` |
 | OpenAPI | `docs/openapi.yaml` |
 | Security | `docs/SECURITY.md` |
+| Capacity planning | `docs/CAPACITY_PLANNING.md` |
+| Data retention | `docs/DATA_RETENTION.md` |
+| Runbook index | `docs/RUNBOOK_INDEX.md` |
+| UI design system | `docs/design.md` |
+| Contributing | `docs/CONTRIBUTING.md` |
 | System map | `SYSTEM_MAP.md` |
 
 ## 📚 Wiki
 
-The `wiki/` directory contains a comprehensive knowledge base designed for developers and operators:
+The `wiki/` directory contains 10 synchronized knowledge-base guides for developers and operators:
 
 | Page | Description |
 |------|-------------|
 | [🏠 Home](wiki/Home.md) | Overview, system diagram, quick-start TL;DR |
-| [🚀 Getting Started](wiki/Getting-Started.md) | Prerequisites, install, first run, Windows shortcuts |
-| [🏗️ Architecture](wiki/Architecture.md) | Engine boot, AppState hubs, router stack, agent pipeline, repo map |
-| [📡 API Reference](wiki/API-Reference.md) | REST/WebSocket endpoint catalog and schemas (156 routes across `/v1`, `/health`, `/metrics`) |
-| [⚙️ Configuration](wiki/Configuration.md) | Every env var, Cargo feature flag, and provider key |
-| [🔐 Security Model](wiki/Security-Model.md) | Auth, token rotation, MCP sandboxing, audit trail, budget guard |
-| [🏥 Operations Manual](wiki/Operations-Manual.md) | Backup/restore, token rotation runbook, Grafana, GDPR, shutdown |
-| [🧪 Testing Guide](wiki/Testing-Guide.md) | Rust/Python/React test suites, CI, common pitfalls |
-| [💻 Development Guide](wiki/Development-Guide.md) | Local dev setup, conventions, adding endpoints, migrations |
-| [🔧 Troubleshooting](wiki/Troubleshooting.md) | 12 common issues with exact step-by-step fixes |
+| [🚀 Getting Started](wiki/Getting-Started.md) | Prerequisites, `npm run init`, first run, Windows shortcuts |
+| [🏗️ Architecture](wiki/Architecture.md) | Engine boot, AppState hubs, router stack, agent pipeline, sibling-module repo map |
+| [📡 API Reference](wiki/API-Reference.md) | REST/WebSocket endpoint catalog, health & RFC 9457 schemas (156 routes across `/v1`, `/health`, `/metrics`) |
+| [⚙️ Configuration](wiki/Configuration.md) | Every env var, Cargo feature flag, workspace dependency policy, and provider key |
+| [🔐 Security Model](wiki/Security-Model.md) | Tiered RBAC, token rotation, MCP & skill sandboxing, audit trail, budget guard |
+| [🏥 Operations Manual](wiki/Operations-Manual.md) | Backup/restore, token rotation runbook, Grafana, GDPR cascade delete, shutdown |
+| [🧪 Testing Guide](wiki/Testing-Guide.md) | Rust/Python/React/Invariant test suites, CI workflow matrix, common pitfalls |
+| [💻 Development Guide](wiki/Development-Guide.md) | Local dev setup, Rust 2018 sibling-module conventions, adding endpoints/skills, migrations |
+| [🔧 Troubleshooting](wiki/Troubleshooting.md) | Common engine, RBAC scope, cron, Windows Cargo, and sovereign guard issues with step-by-step fixes |
 
 ## Recent Upgrades (v1.1.59) — Dual-Plane Sovereign Hierarchy & Autonomous Sentinel Hardening
 
@@ -544,7 +572,7 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 ### 🛡️ Swarm Execution & Token Safeguards
 - **24KB Tool Observation Compactor** (`server-rs/src/agent/runner/turn_compactor.rs`, `server-rs/src/agent/runner/intelligence/mod.rs`): Automatically bounds inline tool observations. Outputs exceeding 24KB (24,000 characters) are flushed to `.tmp/tool_overflow/` with safe UTF-8 codepoint boundary slicing, preserving a 300-character preview and exact file reference pointer to eliminate context window overflow crashes.
 - **Sliding-Window Cyclic Loop Detector** (`server-rs/src/agent/runner/loop_detector.rs`): `DoomLoopDetector` tracks a 16-signature history of SHA-256 normalized tool calls across periods 1 to 4. Features a 2-stage defensive circuit breaker: `LoopCheckResult::Warning` injects steering advisories, and `LoopCheckResult::Terminal` immediately halts repetitive execution loops to prevent runaway token exhaustion.
-- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing all 160 frontend TSX components (plus `.ts` hooks/services) against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance).
+- **Pre-Commit UI Quality Guard** (`execution/ui_quality_guard.py`): Static zero-dependency pre-commit scanner auditing frontend TSX components (plus `.ts` hooks/services) against `docs/design.md` contracts (pure black avoidance, untinted grays, low-contrast badge text, missing button/SVG `aria-label` accessibility, card inception, blocking browser dialogs, and modal `role="dialog"` / `aria-modal="true"` compliance).
 
 ### 🔍 Error Reporting & Telemetry Resilience
 - **Persistent Telemetry Event Bridging** (`server-rs/src/telemetry/mod.rs`, `server-rs/src/telemetry/bridge.rs`): `TelemetryLayer::on_event` broadcasts structured `trace:event` signals to `TELEMETRY_TX`, which persists error events to SQLite `mission_logs`.
@@ -552,7 +580,9 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 - **WAL Concurrency Lock Timeout** (`execution/mission_diagnose.py`, `execution/verify_telemetry.py`): Added 30.0-second SQLite timeout and `PRAGMA busy_timeout = 30000;` preventing lock contention with active server writers during diagnostic scans.
 
 ### 🧩 Modular Engine Architecture & Kernel Concurrency Hardening
-- **Monolith Decomposition**: Decomposed legacy multi-thousand-line monoliths into clean, cohesive sub-packages: `server-rs/src/routes/oversight/` (9 modules), `server-rs/src/routes/templates/` (8 modules), `server-rs/src/routes/missions/` (8 modules), `server-rs/src/routes/model_manager/` (4 modules), `server-rs/src/agent/runner/synthesis/` (7 modules), `server-rs/src/agent/runner/intelligence/` (5 modules), `server-rs/src/agent/runner/tools/` (14 modules), `server-rs/src/agent/mcp/` (9 modules), `src/logic/commands/` (3 modules + unit test), `src/components/oversight/` (5 components + hotkey hook + unit test), and `src/components/settings/` (`Settings_Primitives`, `Settings_Sections`, `settings_helpers`).
+- **Monolith Decomposition & Sibling-Module Layout**: Decomposed legacy monoliths into cohesive sub-packages: `server-rs/src/routes/oversight/` (10 modules), `server-rs/src/routes/templates/` (8 modules), `server-rs/src/routes/missions/` (9 modules), `server-rs/src/routes/model_manager/` (4 modules), `server-rs/src/agent/runner/synthesis/` (7 modules), `server-rs/src/agent/runner/intelligence/` (5 modules), `server-rs/src/agent/runner/tools/` (14 modules), `server-rs/src/agent/mcp/` (9 modules), `src/logic/commands/` (4 modules incl. tests), `src/components/oversight/` (10 components/hooks/tests), and `src/components/settings/` (`Settings_Primitives`, `Settings_Sections`, `settings_helpers`). Extended further with Rust 2018 sibling-module splits across `server-rs/src/agent/runner/mission_tools.rs`, `server-rs/src/state/boot.rs`, `server-rs/src/routes/agent.rs`, `server-rs/src/routes/audio.rs`, `server-rs/src/agent/persistence.rs`, `server-rs/src/routes/memory.rs`, `server-rs/src/utils/security.rs`, and `server-rs/src/agent/runner/mod.rs`, plus 10 extracted sibling `<module>/tests.rs` modules (`scheduler`, `error`, `parser`, `mission`, `runner`, `routes/{agent,audio,memory,skills}`, `utils/security`).
+- **Python Layer Consolidation & Modular API Generator**: Consolidated 16 drifted skill scripts onto canonical `execution/skills/` with fail-closed `.agent/skills/` dynamic-import stubs, zero `shell=True` subprocess invocations (`execution/skills/lint-and-validate/scripts/lint_runner.py`, `execution/skills/testing-patterns/scripts/test_runner.py`), and regression tests (`tests/unit/test_skill_forwarding_stubs.py`); modularized `execution/generate_api_reference.py` into `execution/api_reference/`; purged 55 dead knowledge sidecars and deduplicated `crates/tadpole-types/src/capability_patterns.json`.
+- **Dependency, Scheduling & RBAC Hardening**: Upgraded workspace dependencies (`libsqlite3-sys 0.40` resolving `RUSTSEC-2026-0459`, `minimatch ^11.0.33`, `cron 0.18` + `jiff 1.2` UTC scheduling, unified `.github/dependabot.yml` Cargo workspace root `/`), gated `POST /v1/intelligence/graph/rebuild` behind `Admin` scope, enforced fail-closed object `metadata` and `BEGIN IMMEDIATE` live DB re-reads in continuity scheduling, and expanded `execution/nexus_adversarial_guard.py` + `execution/security_scan.py` to cover sibling Rust modules.
 - **Convoy-Free Agent Persistence** (`server-rs/src/state/persist.rs`): Replaced global 64-stripe mutex lock acquisition with lock-free `DashMap` snapshotting during 30-second periodic flushes, eliminating swarm-wide convoy stalling while preserving SQLite OCC safety (`WHERE agents.id = excluded.id AND agents.version = ?`).
 - **Zeroized Thread-Safe Key Management** (`server-rs/src/security/audit.rs`): Removed process-level `std::env::set_var` key exports, preventing multi-threaded libc memory races and eliminating Ed25519 private key leakage to child subprocesses and `/proc/self/environ`.
 - **Bounded AST Traversal Ceilings & Cooperative Cancellation** (`crates/tadpole-intelligence/src/graph/engine/analysis.rs`, `server-rs/src/intelligence/service.rs`): Implemented cooperative `AtomicBool` cancellation and traversal step ceilings (`MAX_TRAVERSAL_STEPS`) in BFS blast radius analysis, preventing CPU runaway and thread pool starvation in Tokio `spawn_blocking` workers during dense graph traversals.
@@ -655,7 +685,8 @@ The `wiki/` directory contains a comprehensive knowledge base designed for devel
 - The Rust engine can serve the built dashboard directly from `dist/`, so production mode does not require a separate Vite server.
 - `vector-memory` and `neural-audio` are opt-in Cargo features because they can introduce heavier native dependencies.
 - SQLite backups use the online `.backup()` API (and programmatic `VACUUM INTO` in engine helpers) and must target a file path (not in-memory). Run `execution/backup_sqlite.py` before any major migration or deployment.
-- Token rotation uses a two-token grace window: set `NEURAL_TOKEN_OLD` to the current token and `NEURAL_TOKEN_NEW` to the replacement before restarting the engine.
+- Token rotation uses a bounded dual-token grace window: set `NEURAL_TOKEN_OLD`, `NEURAL_TOKEN_NEW`, `NEURAL_TOKEN_ROTATED_AT` (Unix epoch seconds, fail-closed if unset/expired), and `NEURAL_TOKEN_GRACE_SECS` (default `3600`) before restarting the engine, or run `python execution/rotate_token.py`.
+- On Windows shells with a global `RUSTC_WRAPPER=sccache` set without `sccache` installed, `scripts/cargo_runner.cjs` (used by `npm run engine`, `npm run test:rust`, and `npm run test:wasm`) strips the unavailable wrapper automatically.
 
 
 
