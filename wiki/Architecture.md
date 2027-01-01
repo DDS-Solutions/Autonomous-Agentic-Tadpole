@@ -43,7 +43,7 @@ main.rs
   ├── Load .env + validate config  (config.rs)
   ├── Init tracing + telemetry     (telemetry/)
   ├── Run SQLite migrations        (db/migrations.rs)
-  ├── Build AppState               (state/boot.rs via state/mod.rs facade)
+  ├── Build AppState               (state/boot.rs + boot/{env_config,mock}.rs via state/mod.rs facade)
   │     ├── CommunicationHub       (broadcast channels, WebSocket)
   │     ├── GovernanceHub          (budget, swarm depth, privacy)
   │     ├── RegistryHub            (agents, providers, models, skills, MCP)
@@ -111,16 +111,16 @@ Request
 When an agent executes a mission:
 
 ```
-AgentRunner::run()
+AgentRunner::run()  (runner/mod.rs + runner/run_context.rs)
   │
   ├── 1. socratic.rs      Auto-inject 0-turn Socratic Context Contract (Scope, Threshold, Mode, Failure Policies)
   ├── 2. context.rs       Build prompt context (memory, skills, identity)
   ├── 3. intelligence/    Resolve knowledge graph + blast-radius (5 modules)
   ├── 4. provider.rs      Select LLM provider (Ollama, OpenAI, Anthropic, etc.)
   ├── 5. synthesis/       Generate response via LLM (budget, tools, repo_map, context, prompt)
-  ├── 6. tools/mod.rs     Execute tool calls (MCP, Python, WASM, Docker)
+  ├── 6. tools/mod.rs     Execute tool calls (MCP, Python, WASM, Docker) & mission_tools/{lifecycle,codebase,peer_vault}.rs
   ├── 7. oversight/       Check governance gates (principal, queue, quotas, settings, policies, audit)
-  ├── 8. refinement.rs    Quality gate + retry logic
+  ├── 8. refinement.rs    Quality gate + retry logic (with parser.rs structured extraction)
   ├── 9. lifecycle.rs     Update agent state and health
   └── 10. finalize.rs     Persist results, emit telemetry
 ```
@@ -136,7 +136,7 @@ The `crates/tadpole-intelligence` workspace crate (re-exported via `server-rs/sr
 - **Indexing** (`crates/tadpole-intelligence/src/graph/key.rs`) — Obfuscated-path registry for traversal-safe lookups
 - **Caching** (`crates/tadpole-intelligence/src/graph/cache.rs`) — Lock-protected in-memory cache with incremental mtime/size checking
 - **Engine** (`crates/tadpole-intelligence/src/graph/engine.rs`) — `CodeSymbolGraph` orchestrates the full pipeline with cooperative `AtomicBool` cancellation
-- **API** (`server-rs/src/routes/intelligence.rs`) — `/v1/intelligence/graph`, `/v1/intelligence/blast-radius`, `/v1/intelligence/resolve`, `/v1/intelligence/impacted-tests`
+- **API** (`server-rs/src/routes/intelligence.rs`) — `/v1/intelligence/graph`, `POST /v1/intelligence/graph/rebuild` (`Admin`-gated), `/v1/intelligence/blast-radius`, `/v1/intelligence/resolve`, `/v1/intelligence/impacted-tests`
 
 ---
 
@@ -146,9 +146,10 @@ See the full [Security Model](Security-Model.md) page. Key elements:
 
 | Component | Implementation |
 |-----------|----------------|
-| Auth | `middleware/auth.rs` — constant-time Bearer token check via `subtle` crate |
+| Auth | `middleware/auth.rs` — constant-time Bearer token check via `subtle` crate + tiered `ReadOnly`/`Operator`/`Admin` RBAC |
 | Token rotation | Dual-token grace window (`NEURAL_TOKEN_OLD` / `NEURAL_TOKEN_NEW`) |
-| Shell scanning | `security/scanner.rs` — blocks dangerous shell patterns |
+| Shell scanning | `security/scanner.rs` + `utils/security/shell.rs` — blocks dangerous shell patterns |
+| Path & redaction | `utils/security.rs` facade over `utils/security/path.rs`, `utils/security/redact.rs`, `utils/security/shell.rs` |
 | Audit trail | `security/audit.rs` — Merkle-chained tamper-evident log |
 | Budget guard | `security/metering.rs` — per-agent USD spend enforcement |
 | MCP sandboxing | `execution/tadpole_mcp_server.py` — no shell=True, setrlimit, allowlist |
@@ -191,39 +192,49 @@ Autonomous-Agentic-Tadpole/
 │   └── types/                    TypeScript type contracts
 │
 ├── server-rs/
-│   ├── src/
+│   ├── src/                      Rust 2018 sibling-module layout (foo.rs + foo/*.rs)
 │   │   ├── adapter/              Filesystem & isolated Git worktree merge-gate sandboxes
-│   │   ├── agent/                Agent runner, MCP host, knowledge store
-│   │   │   ├── runner/           Execution pipeline (DoD verification gates, steering, pausable budget envelopes)
+│   │   ├── agent/                Agent runner, MCP host, persistence, continuity, knowledge store
+│   │   │   ├── continuity/       Scheduled jobs (`cron 0.18` + `jiff` UTC) & workflows (scheduler.rs + scheduler/tests.rs)
+│   │   │   ├── mission.rs        Mission coordination (+ mission/tests.rs)
+│   │   │   ├── persistence.rs    SQLite persistence & cascade delete (+ persistence/{blueprints,sync}.rs)
+│   │   │   ├── runner/           Execution pipeline (mod.rs, run_context.rs, parser.rs, mission_tools.rs + mission_tools/{lifecycle,codebase,peer_vault}.rs)
 │   │   │   ├── socratic.rs       0-Turn Socratic Context Contracts
 │   │   │   ├── knowledge_store/  IKS — durable semantic memory
 │   │   │   └── mcp/              MCP host and tool registry
 │   │   ├── db/                   Modular SQLite init, migrations (incl. Command & Governance v2), contract tests
+│   │   ├── error.rs              RFC 9457 error handling & redaction (+ error/{circuit,classify,tests}.rs)
 │   │   ├── intelligence/         Symbol graph, context resolution, blast-radius
 │   │   ├── middleware/           Auth (ReadOnly/Operator/Admin), rate-limit, boot-gate, headers
-│   │   ├── routes/               All /v1 endpoint handlers (oversight, worktrees, escalations, replay, steering)
+│   │   ├── routes/               All /v1 endpoint handlers (agent/, audio/, memory/, skills/ sibling submodules; oversight, continuity, intelligence, worktrees)
 │   │   ├── security/             Audit trail, budget, scanner, declarative Policy-as-Code permissions
 │   │   ├── services/             ACL, discovery, swarm services
-│   │   ├── state/                AppState + all hubs
+│   │   ├── state/                AppState + all hubs (boot.rs + boot/{env_config,mock}.rs)
 │   │   ├── startup/              Boot sequence + service modules
 │   │   ├── system/               Actors, orchestrator, event bus, supervisor
 │   │   ├── telemetry/            Pulse, bridge, OTel exporter, JSONL sink
-│   │   └── types/                Shared Rust types
+│   │   ├── types/                Shared Rust types
+│   │   └── utils/                Path, secret redaction, shell utilities (security.rs facade + security/{path,redact,shell,tests}.rs)
 │   └── migrations/               SQLite schema migration files
 │
 ├── crates/
-│   ├── tadpole-types/            Core agent, model, mission DTOs & RAG scoring
+│   ├── tadpole-types/            Core agent, model, mission DTOs, MFS RAG scoring & canonical capability_patterns.json
 │   ├── tadpole-intelligence/     Tree-sitter AST parser & petgraph blast-radius engine
 │   ├── tadpole-guard/            Rust syn AST invariant & scheduler scanner
 │   ├── tadpole-sec/              .gitleaks.toml-backed RegexSet secret scanner
 │   └── wasm-codec/               Clean-room MIT WASM Postcard pulse codec
 ├── starter_kits/                 Plug-and-play multi-agent starter kits
 ├── execution/                    Python execution layer
+│   ├── api_reference/            Modular OpenAPI + Markdown generator (discovery, metadata, schemas, writers)
+│   ├── generate_api_reference.py CLI facade for OpenAPI & docs/API_REFERENCE.md generation
+│   ├── skills/                   Single canonical home for all 16 consolidated skill audit/validation scripts (.agent/skills/ holds thin forwarding stubs)
 │   ├── tadpole_mcp_server.py     MCP server (sandboxed subprocess host)
 │   ├── optimize_local_slot_routing.py Model slot routing optimizer (Ollama)
 │   ├── backup_sqlite.py          WAL-safe hot backup utility
 │   ├── restore_sqlite.py         Backup restoration + integrity check
 │   ├── rotate_token.py           Zero-downtime token rotation
+│   ├── nexus_adversarial_guard.py Dual-Pass Nexus static/structural guard
+│   ├── security_scan.py          Workspace static security & secret scanner
 │   ├── parity_guard.py           Documentation parity auditor
 │   ├── verify_ai_context.py      AI context marker validator
 │   └── core/                     Modular skill framework

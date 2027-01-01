@@ -17,7 +17,7 @@
 
 ### 1. Rust Engine (workspace & hot-reload)
 
-The Rust workspace splits shared DTOs (`crates/tadpole-types`) and Tree-sitter AST/graph intelligence (`crates/tadpole-intelligence`) from `server-rs`, with `[profile.dev] opt-level = 0` and `.cargo/config.toml` fast debuginfo for rapid incremental builds:
+The Rust workspace splits shared DTOs (`crates/tadpole-types`), Tree-sitter AST/graph intelligence (`crates/tadpole-intelligence`), AST invariant checks (`crates/tadpole-guard`), `.gitleaks.toml` secret scanning (`crates/tadpole-sec`), and the WASM telemetry codec (`crates/wasm-codec`) from `server-rs`, with `[profile.dev] opt-level = 0` and `.cargo/config.toml` fast debuginfo for rapid incremental builds:
 
 ```bash
 # Install cargo-watch for auto-rebuild on save
@@ -25,6 +25,9 @@ cargo install cargo-watch
 
 # Auto-recompile on change
 cargo watch -x "run --manifest-path server-rs/Cargo.toml" -w server-rs/src -w crates
+
+# Cross-platform wrapper (clears unavailable sccache RUSTC_WRAPPER on Windows):
+node scripts/cargo_runner.cjs check --manifest-path server-rs/Cargo.toml
 ```
 
 ### 2. React Dashboard (hot-reload)
@@ -56,10 +59,11 @@ Recommended extensions:
 
 | Convention | Rule |
 |------------|------|
-| Error type | Use `AppError` from `error.rs` for all route handlers |
+| Module layout | Use **Rust 2018 sibling-module layout** (`foo.rs` + `foo/sub.rs` + `foo/tests.rs`, never `foo/mod.rs` for top-level facades) so `execution/nexus_adversarial_guard.py`, `execution/parity_guard.py`, and `tests/invariants/inv_009_command_governance.test.ts` retain exact path contracts |
+| Error type | Use `AppError` from `server-rs/src/error.rs` for all route handlers |
 | Logging | Use `tracing::info!/warn!/error!` with structured fields |
 | Telemetry tags | Prefix with module name: `[IKS]`, `[graph]`, `[agent]` |
-| Dead code | Add `#[allow(dead_code)]` to scaffolded/feature-gated items with a comment explaining why |
+| Dead code | Prune unused code; only add `#[allow(dead_code)]` to scaffolded/feature-gated items with a comment explaining why |
 | Feature gates | Use `#[cfg(feature = "vector-memory")]` — never `cfg(not(...))` for primary paths |
 | Panic policy | No `unwrap()` in route handlers — use `?` or `map_err()` |
 
@@ -127,11 +131,14 @@ mod tests {
 
 ```bash
 npm run docs:api
+# Runs execution/generate_api_reference.py (CLI facade over execution/api_reference/)
 ```
 
 ---
 
 ## Adding a New Agent Skill
+
+All canonical executable skill audit/validation scripts live under `execution/skills/` (the single source of truth). Agent skill folders in `.agent/skills/` maintain thin dynamic-import forwarding stubs to `execution/skills/` so logic never drifts between copies.
 
 ### 1. Create the skill manifest
 

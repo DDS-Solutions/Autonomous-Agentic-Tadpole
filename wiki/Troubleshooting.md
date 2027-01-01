@@ -100,6 +100,28 @@ WORKSPACE_ROOT=/correct/path npm run engine
 
 ---
 
+## 403 Forbidden — Insufficient Operator Scope
+
+**Symptom:** Protected mutations (such as `POST /v1/intelligence/graph/rebuild`, `/v1/continuity/*` job/workflow writes, `/v1/oversight/security/policy-rules*`, `/v1/missions/{id}/worktrees/{proposal_id}/merge`, or `/v1/engine/shutdown`) return `403 Forbidden` with `"Insufficient Scope"`.
+
+**Cause:** `NEURAL_TOKEN_ADMIN` is configured in `.env`, which drops `NEURAL_TOKEN` to `Operator` scope (and `NEURAL_TOKEN_READONLY` to `ReadOnly` scope).
+
+**Fix:** Send the `NEURAL_TOKEN_ADMIN` bearer token for admin-scoped routes, or unset `NEURAL_TOKEN_ADMIN` in local development so `NEURAL_TOKEN` operates at `Admin` scope.
+
+---
+
+## 400 Bad Request on Continuity Cron Schedules
+
+**Symptom:** Creating or updating a job via `/v1/continuity/jobs` fails with `400 Bad Request` on a cron expression or `metadata` payload.
+
+**Cause:**
+1. `cron 0.18` enforces 6- or 7-field Quartz syntax with day-of-week ordinals `1=SUN..7=SAT` (or shorthands `@hourly`, `@daily`, `@weekly`, `@monthly`) evaluated in UTC via `jiff`.
+2. Job `metadata` fails closed if it is not a JSON object (preventing malformed JSON from weakening `accept_mode: Observe` to `Auto`).
+
+**Fix:** Supply a valid 6/7-field Quartz cron expression (e.g. `0 0 0 * * SUN` or `@weekly`) and ensure `metadata` is a JSON object `{}` or omitted.
+
+---
+
 ## CORS Errors in Browser
 
 **Symptom:** `Access to fetch at '...' has been blocked by CORS policy`
@@ -137,6 +159,19 @@ Or if you only need lexical/fallback SQLite search (no LanceDB):
 ```bash
 # Safe build — no native deps
 cargo build --manifest-path server-rs/Cargo.toml
+```
+
+### Windows `sccache` Wrapper Errors or Incremental Compiler ICE
+
+**Symptom:** `cargo` fails because `RUSTC_WRAPPER=sccache` is missing, or `rustc` reports an incremental compilation fingerprint error after large module refactors.
+
+**Fix:**
+```bash
+# Run cargo via the cross-platform wrapper (clears missing sccache automatically)
+node scripts/cargo_runner.cjs check --manifest-path server-rs/Cargo.toml
+
+# If an incremental fingerprint ICE occurs, clear only the server-rs build cache:
+node scripts/cargo_runner.cjs clean -p server-rs
 ```
 
 ---
@@ -184,16 +219,19 @@ Panic logs include the thread name, panic message, and source location.
 
 ---
 
-## Parity Guard Failures
+## Parity & Sovereign Guard Failures
 
 ```bash
 python execution/parity_guard.py
 # Error: Documentation version mismatch: README says v1.1.57 but version.json says v1.1.59
 ```
 
-**Fix:** Run the version sync:
+**Fix:** Run the version sync and verify all three sovereign guards:
 ```bash
 npm run version:sync
+python execution/parity_guard.py
+python execution/verify_ai_context.py .
+python execution/nexus_adversarial_guard.py
 ```
 
 ---

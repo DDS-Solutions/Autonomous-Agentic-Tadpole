@@ -17,13 +17,13 @@
 
 | Layer | Framework | Location |
 |-------|-----------|----------|
-| Rust unit + integration | `cargo test` / `npm run test:rust` | `server-rs/src/**/*_tests.rs` |
+| Rust unit + integration | `cargo test` / `npm run test:rust` | `server-rs/src/**/*_tests.rs`, sibling `server-rs/src/**/tests.rs` modules, and `server-rs/tests/` |
 | Invariant gates | Vitest (`npm run test:invariants`) | `tests/invariants/` |
 | WASM Codec | `cargo test` / `npm run test:wasm` | `crates/wasm-codec/` |
 | React unit | Vitest (`npm test`) | `src/**/*.test.ts(x)` |
 | Python unit | unittest (`npm run test:py`) | `tests/unit/` |
 | React E2E | Playwright | `tests/e2e/` |
-| Type safety | `tsc --noEmit` | `npm run typecheck:ts7` |
+| Type safety | `tsc -b` / `tsc --noEmit` | `npx tsc -b` / `npm run typecheck:ts7` |
 
 ---
 
@@ -57,7 +57,8 @@ cargo test --manifest-path server-rs/Cargo.toml -- --nocapture
 | `crates/tadpole-intelligence` (`cargo test -p tadpole-intelligence`) | Tree-sitter Rust/TS parser, `CodeSymbolGraph`, blast-radius & incremental caching |
 | `crates/tadpole-guard` (`cargo test -p tadpole-guard`) | `syn`-based Rust router AST extraction & scheduler invariant checks |
 | `crates/tadpole-sec` (`cargo test -p tadpole-sec`) | `.gitleaks.toml` single-source-of-truth `RegexSet` secret scanner |
-| `server-rs` (`cargo test -p server-rs --lib`) | Routes (`agent` including live steering, `auth`, `benchmarks` readiness probe, `intelligence`, `deploy`, `oversight` including dual-control restart durability, Policy-as-Code CRUD/simulation, and Admin-gated budget top-up escalations, `skills`, `shutdown`, `token_rotation`), `adapter::worktree` atomic merge/conflict/secret gates, middleware (`auth` tiered scopes, rate limit, CORS), security (Merkle audit, budget metering, shell scanner, `validate_tokenized_command`), swarm decomposition |
+| `server-rs` (`cargo test -p server-rs --lib`) | Routes (`agent` + `agent/tests.rs` incl. live steering, `audio/tests.rs`, `auth`, `benchmarks` readiness probe, `continuity`, `intelligence`, `deploy`, `memory/tests.rs`, `oversight` incl. dual-control restart durability, Policy-as-Code CRUD/simulation, and Admin-gated budget top-up escalations, `skills/tests.rs`, `shutdown`, `token_rotation`), `agent/{mission,runner,continuity/scheduler,runner/parser}/tests.rs`, `error/tests.rs`, `utils/security/tests.rs`, `adapter::worktree` atomic merge/conflict/secret gates, middleware (`auth` tiered scopes, rate limit, CORS), security (Merkle audit, budget metering, shell scanner, `validate_tokenized_command`), swarm decomposition |
+| `server-rs/tests/` (`cargo test --manifest-path server-rs/Cargo.toml --tests`) | End-to-end integration tests (`hardening_remediation`, `intelligence_routes`, `state::boot::mock`) using `AppState::new_minimal_mock()` from `server-rs/src/state/boot/mock.rs` |
 | `tests/invariants/` (`npm run test:invariants`) | `INV-001` through `INV-009` (`inv_009_command_governance.test.ts`), `INV-SEC-001/002`, and `INV-NEXUS-001` static & runtime invariant gates |
 | `crates/wasm-codec` (`npm run test:wasm`) | Binary MessagePack / WASM telemetry framing |
 
@@ -114,11 +115,21 @@ python -m unittest tests/unit/test_backup_integrity.py -v
 
 | File | Coverage |
 |------|----------|
-| `test_backup_integrity.py` | SHA-256 hash, integrity_check, file creation |
-| `test_token_rotation.py` | rotate_token.py dual-token logic |
-| `test_mcp_sandbox.py` | Allowlist, timeout, shell=False enforcement |
+| `test_audit_tool_reporting.py` | Skill audit script reporting consistency across `execution/skills/` |
+| `test_backup_integrity.py` | SHA-256 hash, `integrity_check`, WAL-safe backup creation |
+| `test_generate_api_reference.py` | Modular `execution/api_reference/` scanner, schema & OpenAPI parity |
+| `test_mcp_sandbox.py` | Allowlist, timeout, `shell=False` enforcement |
+| `test_nexus_adversarial_guard.py` | Dual-Pass Nexus static/structural guard checks |
+| `test_nexus_occ_scope.py` | Optimistic concurrency control & scope boundary guards |
+| `test_restore_sqlite.py` | Backup restoration, row-count verification & rollback |
+| `test_security_scan.py` | Static secret & shell-injection security scanner |
 | `test_snapshot_state.py` | Snapshot creation and restore |
+| `test_system_one_runner.py` | System-1 local runner orchestration |
+| `test_tadpole_init.py` | First-run `.env` bootstrap & token generation |
+| `test_token_rotation.py` | `rotate_token.py` dual-token grace window logic |
+| `test_verification_contract.py` | Mandate verification script contract checks |
 | `test_verify_ai_context_fix.py` | AI context marker parity |
+| `test_verify_audit_chain.py` | Merkle audit chain cryptographic verification |
 
 ---
 
@@ -174,27 +185,40 @@ cargo test --manifest-path crates/wasm-codec/Cargo.toml
 
 ## CI Pipeline
 
-GitHub Actions runs on every push to `main` and on all PRs:
+GitHub Actions (`.github/workflows/ci.yml`) runs path-filtered jobs on every push to `main` and on all PRs, gated by a unified `ci-gate` status check:
 
 ```yaml
-# .github/workflows/ci.yml (simplified)
+# .github/workflows/ci.yml (summary)
 jobs:
-  rust:
-    runs-on: ubuntu-latest
-    steps:
-      - cargo test --bin server-rs
-      - cargo clippy -- -D warnings
-
+  changes:    # dorny/paths-filter detects frontend, backend, and python scopes
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest (Node 22)
     steps:
+      - npx tsc -b
+      - npm run lint
+      - npm run test:invariants
+      - npx vitest run
       - npm run build
-      - npm run test
+
+  backend:
+    runs-on: ubuntu-latest (Rust stable)
+    steps:
+      - cargo test                                                               # server-rs/
+      - cargo test                                                               # crates/wasm-codec/
+      - cargo test -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec
+      - cargo clippy -- -D warnings                                              # server-rs/
+      - cargo deny check --manifest-path server-rs/Cargo.toml --config server-rs/deny.toml
 
   python:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest (Python 3.12)
     steps:
-      - python -m pytest tests/unit/
+      - Verify no tracked .pyc files
+      - python -m unittest discover -s tests/unit
+      - python execution/parity_guard.py
+      - python execution/verify_ai_context.py .
+      - gitleaks (configured by .gitleaks.toml)
+
+  ci-gate:    # Fails if any active job fails or is cancelled
 ```
 
 ---
@@ -222,7 +246,7 @@ jobs:
 ### Token Auth Failures in Tests
 
 **Symptom:** Requests return 401 in integration tests.  
-**Cause:** `NEURAL_TOKEN` env var not set; `AppState::new_minimal_mock()` uses `"test-token"`.  
+**Cause:** `NEURAL_TOKEN` env var not set; `AppState::new_minimal_mock()` (`server-rs/src/state/boot/mock.rs`) uses `"test-token"`.  
 **Fix:** Use `"Bearer test-token"` in test request headers.
 
 [//]: # (Metadata: [Testing_Guide])

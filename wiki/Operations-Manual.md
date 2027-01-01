@@ -162,7 +162,7 @@ curl -X DELETE http://127.0.0.1:8000/v1/agents/AGENT_ID \
   -H "Authorization: Bearer $NEURAL_TOKEN"
 ```
 
-`delete_agent_cascade` (`server-rs/src/agent/persistence.rs`) executes an atomic `BEGIN IMMEDIATE` transaction:
+`delete_agent_cascade` (`server-rs/src/agent/persistence.rs`, alongside sibling modules `server-rs/src/agent/persistence/blueprints.rs` and `server-rs/src/agent/persistence/sync.rs`) executes an atomic `BEGIN IMMEDIATE` transaction:
 - Rejects agents with `a2a_ledger` counterparty history (`409 Conflict` — suspend instead).
 - Preserves the append-only `audit_trail` Merkle chain intact and detaches `oversight_log.mission_id` (`SET NULL`).
 - Deletes child-first across `mission_logs`, `swarm_context`, `agent_directives`, `peer_reviews`, `mission_nodes`, `mission_quotas`, `file_revisions`, `mission_history`, `agent_economics_meta`, `agent_quotas`, `sync_manifest`, `fallback_memories`, `agent_hires`, `skill_subscriptions`, `agent_tasks`, and `agents`.
@@ -214,10 +214,12 @@ curl http://127.0.0.1:8000/v1/oversight/security/integrity \
 
 ## 📋 Pre-Deployment Checklist
 
-- [ ] Run full test suite: `npm run test:rust` (`cargo test --manifest-path server-rs/Cargo.toml`)
-- [ ] Run parity guard: `python execution/parity_guard.py`
+- [ ] Run full Rust & workspace tests: `npm run test:rust` (`cargo test --manifest-path server-rs/Cargo.toml`) and `cargo test -p tadpole-types -p tadpole-intelligence -p tadpole-guard -p tadpole-sec`
+- [ ] Run invariant & frontend checks: `npm run test:invariants && npx tsc -b && npm run lint && npm run build`
+- [ ] Run sovereign guards: `python execution/parity_guard.py`, `python execution/verify_ai_context.py .`, `python execution/nexus_adversarial_guard.py`, and `python execution/security_scan.py`
+- [ ] Verify OpenAPI parity: `python execution/generate_api_reference.py && git diff --exit-code docs/openapi.yaml docs/API_REFERENCE.md`
 - [ ] Take database backup: `python execution/backup_sqlite.py`
-- [ ] Verify health endpoint responds correctly
+- [ ] Verify health endpoint responds correctly (and `NEURAL_TOKEN_ADMIN` is configured for admin mutations like `/v1/intelligence/graph/rebuild`, `/v1/continuity/*`, and `/v1/engine/shutdown`)
 - [ ] Check audit trail chain integrity
 - [ ] Review budget spend levels
 - [ ] Confirm all Prometheus alerts are green

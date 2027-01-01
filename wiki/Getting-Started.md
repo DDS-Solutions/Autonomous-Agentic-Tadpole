@@ -90,12 +90,16 @@ Pre-built batch files are available for Windows users:
 # Check engine health
 curl http://127.0.0.1:8000/v1/engine/health
 
-# Expected response
+# Expected response (loopback callers receive full diagnostics)
 {
-  "status": "healthy",
+  "status": "tadpole_online_rust",
   "version": "1.1.59",
-  "heartbeat": "2026-06-26T...",
-  "database": { "status": "healthy", "pool_size": 5, ... },
+  "heartbeat": "2026-12-31T...",
+  "active_agents": 3,
+  "features": [],
+  "database": { "status": "healthy", "pool_size": 5, "pool_idle": 4, "wal_size_mb": 0.0, "busy_timeout_ms": 10000 },
+  "budget": { "total_spent_usd": 0.0, "daily_limit_usd": 100.0, "percent_used": 0.0, "status": "ok" },
+  "swarm": { "connected_bunkers": 1, "total_agents": 3, "max_swarm_depth": 4, "status": "healthy" },
   "uptime_seconds": 12
 }
 ```
@@ -145,8 +149,11 @@ pip install -r execution/requirements.txt   # if present
 Test the environment:
 
 ```bash
-python execution/verify_ai_context.py
+python execution/verify_ai_context.py .
 python execution/parity_guard.py
+python execution/nexus_adversarial_guard.py
 ```
+
+> **Windows tip:** If your shell sets `RUSTC_WRAPPER=sccache` globally without `sccache` installed, run Cargo via `node scripts/cargo_runner.cjs` (e.g. `node scripts/cargo_runner.cjs test --manifest-path server-rs/Cargo.toml`).
 
 [//]: # (Metadata: [Getting_Started])

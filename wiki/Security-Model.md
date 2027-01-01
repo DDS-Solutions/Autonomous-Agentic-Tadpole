@@ -47,7 +47,8 @@ new WebSocket(url, [`bearer.${NEURAL_TOKEN}`])
 ### Implementation Details
 
 - Token comparison uses the `subtle` crate for **constant-time equality** — prevents timing-based side-channel attacks
-- **Tiered Operator Scopes** (`ReadOnly` / `Operator` / `Admin`): Optional `NEURAL_TOKEN_ADMIN` and `NEURAL_TOKEN_READONLY` separate destructive admin routes (`/v1/engine/deploy`, `/v1/engine/kill`, `/v1/engine/shutdown`, `PUT/DELETE /v1/oversight/security/policy-rules*`, `POST /v1/missions/{id}/worktrees/{proposal_id}/merge`, dual-control oversight approvals, `top_up_budget` escalation resolutions, vault/key administration) from standard operator mutations and read-only telemetry (including the zero-side-effect `POST /v1/oversight/security/policies/simulate` dry-run endpoint). When `NEURAL_TOKEN_ADMIN` is unset, `NEURAL_TOKEN` defaults to `Admin` scope for zero-breaking local development
+- **Tiered Operator Scopes** (`ReadOnly` / `Operator` / `Admin`): Optional `NEURAL_TOKEN_ADMIN` and `NEURAL_TOKEN_READONLY` separate high-privilege admin routes (`/v1/engine/deploy`, `/v1/engine/pre-pr`, `/v1/engine/kill`, `/v1/engine/shutdown`, `/v1/engine/templates/*` mutations, `POST /v1/intelligence/graph/rebuild`, `/v1/continuity/*` mutations, `/v1/oversight/settings` & `/v1/oversight/security/*` mutations, `/v1/skills/*` script/workflow/hook/register/promote/proposal-resolve/MCP-execute mutations, `/v1/model-manager/*` & `/v1/api/pull` mutations, `/v1/governance/blueprints` mutations, `/v1/mcp/message`, `POST /v1/missions/{id}/worktrees/{proposal_id}/merge`, `/v1/agents/{id}/skills/{skill_id}/approve`, dual-control oversight approvals, and `top_up_budget` escalation resolutions) from standard operator mutations and read-only telemetry (including the zero-side-effect `POST /v1/oversight/security/policies/simulate` dry-run endpoint). When `NEURAL_TOKEN_ADMIN` is unset, `NEURAL_TOKEN` defaults to `Admin` scope for zero-breaking local development
+- **Fail-Closed Continuity Job Metadata**: Continuity jobs enforce object-typed `metadata` (`400 Bad Request` on malformed/non-object JSON) so `accept_mode: Observe` cannot silently fail open to `Auto`; scheduler tick recording executes inside an atomic `BEGIN IMMEDIATE` transaction with live DB re-read (`server-rs/src/agent/continuity/scheduler.rs`)
 - `NEURAL_ENGINE_ACCESS_TOKEN` is accepted as a secondary token for legacy compatibility
 - Missing or malformed tokens return `401 Unauthorized` with RFC 9457 Problem Details; insufficient scope returns `403 Forbidden`
 - Browser UI stores session bearer tokens strictly in volatile JS memory (never `localStorage`/`sessionStorage`, enforced by `INV-SEC-001` / `INV-SEC-002`)
@@ -96,9 +97,9 @@ python execution/rotate_token.py --confirm
 
 ---
 
-## MCP Subprocess Sandboxing
+## MCP Subprocess & Skill Script Sandboxing
 
-The `execution/tadpole_mcp_server.py` spawns Python skill scripts. Each subprocess is hardened:
+The `execution/tadpole_mcp_server.py` spawns Python skill scripts. All 16 consolidated skill audit/validation scripts live canonically under `execution/skills/` (including `execution/skills/vulnerability-scanner/scripts/security_scan.py` and `execution/skills/testing-patterns/scripts/test_runner.py` with `shell=False`), while `.agent/skills/` contains thin dynamic-import forwarding stubs to prevent security-fix drift across duplicate copies. Each subprocess is hardened:
 
 | Protection | Implementation |
 |------------|----------------|
@@ -163,7 +164,7 @@ Debounced flush writes spend data to SQLite every 5 seconds to avoid write ampli
 
 ## Path Traversal Protection
 
-The `utils/security.rs` `validate_path()` function canonicalizes and checks all file paths:
+The `server-rs/src/utils/security.rs` facade delegates to focused sibling modules (`server-rs/src/utils/security/path.rs`, `server-rs/src/utils/security/redact.rs`, and `server-rs/src/utils/security/shell.rs`). Its `validate_path()` function canonicalizes and checks all file paths:
 
 ```rust
 // All file access goes through:
@@ -174,9 +175,9 @@ validate_path(base_dir, user_supplied_path)?;
 
 ---
 
-## Error Response Hardening (XSS Prevention)
+## Error Response Hardening (XSS & SQL Leak Prevention)
 
-`error.rs` applies a 3-stage pipeline to all error messages before sending to clients:
+`server-rs/src/error.rs` (with `server-rs/src/error/classify.rs` and `server-rs/src/error/circuit.rs`) applies a 3-stage pipeline to all error messages before sending to clients, redacting internal `AppError::Sqlx` database errors to generic HTTP `500` responses while route handlers map expected relational errors (foreign-key violations → `404 Not Found`, unique-constraint conflicts → `409 Conflict`) without exposing raw SQL:
 
 ```
 Raw Error String
@@ -209,7 +210,7 @@ Set `PRIVACY_MODE=true` in `.env` to restrict all execution to local-only provid
 - [ ] Rotate `NEURAL_TOKEN` quarterly using the rotation runbook
 - [ ] Enable SQLite WAL backups via `execution/backup_sqlite.py`
 - [ ] Review `/v1/oversight/security/audit-trail` periodically
-- [ ] Run `python execution/parity_guard.py` after every deployment
+- [ ] Run `python execution/parity_guard.py`, `python execution/verify_ai_context.py .`, `python execution/nexus_adversarial_guard.py`, and `python execution/security_scan.py` after every deployment
 - [ ] Monitor `/v1/engine/health` `budget.total_spent_usd` for anomalies
 
 [//]: # (Metadata: [Security_Model])

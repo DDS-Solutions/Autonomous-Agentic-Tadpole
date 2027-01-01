@@ -76,6 +76,6 @@ Open `http://localhost:5173` (fresh installs open the 4-step **First-Run Setup W
 5. **Self-Annealing** — Errors update directives; the system grows stronger from every failure
 
 ---
-*Last updated: 2026-12-22 · v1.1.59 Command & Governance v2 Release*
+*Last updated: 2026-12-31 · v1.1.59 Sovereign Architecture, Security Hardening & Modularity Sync*
 
 [//]: # (Metadata: [Home])

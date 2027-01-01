@@ -130,7 +130,7 @@ HEARTBEAT_INTERVAL_SECS=3
 SKIP_DB_SEED=false
 
 # ─── Security ─────────────────────────────────────────────────────
-PRIVACY_MODE=false
+PRIVACY_MODE=true
 ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 # ─── Observability ────────────────────────────────────────────────
@@ -158,5 +158,13 @@ PRIVACY_MODE  bool     default=false          required=false
 ```
 
 If a required key is missing or has the wrong type, the engine refuses to start with a descriptive error.
+
+---
+
+## Dependency & Workspace Policy
+
+- **Unified Cargo Workspace**: `.github/dependabot.yml` scans Cargo dependencies from the workspace root (`/`) covering `server-rs` and all `crates/*` members.
+- **License & Advisory Enforcement**: `server-rs/deny.toml` enforces `cargo-deny` advisory, ban, and license gates in CI.
+- **Knowledge Sidecar Hygiene**: `.gitignore` excludes editor knowledge sidecar snapshots (`src/data/knowledge/**/*.resolved*` and `**/*.metadata.json`).
 
 [//]: # (Metadata: [Configuration])

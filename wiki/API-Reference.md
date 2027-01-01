@@ -31,25 +31,35 @@
 
 ### Health Response Schema (v1.1.59+)
 
+Loopback callers receive full system diagnostics (cached for 3s); non-loopback peers receive a minimal `{ "status": "ok", "heartbeat": "..." }` probe to prevent telemetry disclosure:
+
 ```json
 {
   "status": "tadpole_online_rust",
   "version": "1.1.59",
-  "heartbeat": "2026-06-26T22:00:00Z",
-  "uptime_seconds": 3600,
+  "heartbeat": "2026-12-31T22:00:00Z",
+  "active_agents": 3,
+  "features": [],
   "database": {
     "status": "healthy",
     "pool_size": 5,
-    "wal_size_bytes": 1024
+    "pool_idle": 4,
+    "wal_size_mb": 0.12,
+    "busy_timeout_ms": 10000
   },
   "budget": {
     "total_spent_usd": 0.42,
-    "limit_usd": 100.0
+    "daily_limit_usd": 100.0,
+    "percent_used": 0.42,
+    "status": "ok"
   },
   "swarm": {
-    "agent_count": 3,
-    "status": "nominal"
-  }
+    "connected_bunkers": 1,
+    "total_agents": 3,
+    "max_swarm_depth": 4,
+    "status": "healthy"
+  },
+  "uptime_seconds": 3600
 }
 ```
 
@@ -181,11 +191,11 @@
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/v1/intelligence/graph` | Full symbol dependency graph (query: `path_prefix`, `max_nodes`) |
-| `POST` | `/v1/intelligence/graph/rebuild` | Rebuild AST symbol graph from workspace |
+| `GET` | `/v1/intelligence/graph` | Full symbol dependency graph (query: `path_prefix`, `max_nodes` clamped to `MAX_GRAPH_NODES`) |
+| `POST` | `/v1/intelligence/graph/rebuild` | Rebuild AST symbol graph from workspace (`Admin`; query: `dry_run`) |
 | `GET` | `/v1/intelligence/blast-radius` | Calculate change impact radius (query: `name`, `path`, `limit`) |
-| `GET` | `/v1/intelligence/resolve` | Resolve dependent symbols for token budget (query: `name`, `path`, `budget`) |
-| `GET` | `/v1/intelligence/impacted-tests` | Identify test files impacted by modified source path (query: `file`) |
+| `GET` | `/v1/intelligence/resolve` | Resolve dependent symbols for token budget (query: `name`, `path`, `budget` clamped to `32768`) |
+| `GET` | `/v1/intelligence/impacted-tests` | Identify test files impacted by modified source path (query: `path`, optional `name` defaulting to `*`) |
 
 ---
 
@@ -207,20 +217,22 @@
 
 ### `/v1/continuity` — Scheduled Jobs & Workflows
 
+> **Auth & Scheduling Notes:** All mutating endpoints (`POST`/`PUT`/`DELETE`) require `Admin` scope when `NEURAL_TOKEN_ADMIN` is configured. Cron schedules use `cron 0.18` (Quartz day-of-week ordinals `1=SUN..7=SAT`, or shorthands `@hourly`/`@daily`/`@weekly`/`@monthly`) evaluated in UTC via `jiff`. Job `metadata` must be a JSON object (fail-closed `400 Bad Request` otherwise); missing agent/workflow references return `404 Not Found` and duplicate workflow step orders return `409 Conflict`.
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/v1/continuity/jobs` | List scheduled continuity jobs |
-| `POST` | `/v1/continuity/jobs` | Create continuity job |
+| `POST` | `/v1/continuity/jobs` | Create continuity job (`Admin`) |
 | `GET` | `/v1/continuity/jobs/{id}` | Get job by ID |
-| `PUT` | `/v1/continuity/jobs/{id}` | Update job schedule or params |
-| `DELETE` | `/v1/continuity/jobs/{id}` | Delete job |
+| `PUT` | `/v1/continuity/jobs/{id}` | Update job schedule or params (`Admin`) |
+| `DELETE` | `/v1/continuity/jobs/{id}` | Delete job (`Admin`) |
 | `GET` | `/v1/continuity/jobs/{id}/runs` | List historical job execution runs |
-| `POST` | `/v1/continuity/jobs/{id}/enable` | Enable scheduled job |
-| `POST` | `/v1/continuity/jobs/{id}/disable` | Disable scheduled job |
+| `POST` | `/v1/continuity/jobs/{id}/enable` | Enable scheduled job (`Admin`) |
+| `POST` | `/v1/continuity/jobs/{id}/disable` | Disable scheduled job (`Admin`) |
 | `GET` | `/v1/continuity/workflows` | List workflows |
-| `POST` | `/v1/continuity/workflows` | Create workflow |
-| `POST` | `/v1/continuity/workflows/{id}/steps` | Append step to workflow |
-| `DELETE` | `/v1/continuity/workflows/{id}` | Delete workflow |
+| `POST` | `/v1/continuity/workflows` | Create workflow (`Admin`) |
+| `POST` | `/v1/continuity/workflows/{id}/steps` | Append step to workflow (`Admin`; `409` on duplicate `step_order`) |
+| `DELETE` | `/v1/continuity/workflows/{id}` | Delete workflow (`Admin`) |
 
 ---
 
@@ -361,6 +373,7 @@ All errors use Problem Details format:
 | `403` | Forbidden — path traversal / permission denied |
 | `404` | Not Found |
 | `408` | Request Timeout (120s limit) |
+| `409` | Conflict — duplicate resource key (e.g. workflow `step_order`) or active A2A ledger constraint |
 | `429` | Too Many Requests — brute-force protection |
 | `500` | Internal Server Error |
 | `501` | Not Implemented — feature requires Cargo feature flag |
