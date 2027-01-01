@@ -263,24 +263,37 @@ async def handle_call_tool(
     if exe_name in ("python", "python3", "python.exe", "python3.exe"):
         cmd_parts[0] = sys.executable
 
-    # Security: Reject unreviewed inline execution flags (-c, -e, --command, -m, -i, stdin '-')
-    # including combined short-flag forms like `-c"..."`, `-mhttp.server`, or `-uc`.
+    # Security: Allowlist only zero-argument Python interpreter flags before the script path.
+    # Rejecting inline execution flags (-c/-e/-m/-i/-) AND argument-taking flags (-W/-X/--check-hash-based-pycs)
+    # guarantees the first non-flag token is strictly the executed script path.
+    allowed_zero_arg_flags = {"-u", "-B", "-E", "-s", "-S", "-O", "-OO"}
     disallowed_exact = {"-c", "-e", "--command", "-m", "-i", "-"}
     disallowed_prefixes = ("-c", "-e", "-m", "--command=")
-    for token in cmd_parts[1:]:
+    target_script = None
+    idx = 1
+    while idx < len(cmd_parts):
+        token = cmd_parts[idx]
         lower_tok = token.lower()
-        if lower_tok in disallowed_exact or lower_tok.startswith(disallowed_prefixes):
-            return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
-        # Also block bundled short option clusters containing c/e/m/i (e.g., `-uc`)
-        if token.startswith("-") and not token.startswith("--") and any(ch in token[1:].lower() for ch in ("c", "e", "m", "i")):
-            return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
+        if token == "--":
+            if idx + 1 < len(cmd_parts):
+                target_script = cmd_parts[idx + 1]
+            break
+        if token.startswith("-"):
+            if (
+                lower_tok in disallowed_exact
+                or lower_tok.startswith(disallowed_prefixes)
+                or (not token.startswith("--") and any(ch in token[1:].lower() for ch in ("c", "e", "m", "i")))
+            ):
+                return [_format_text_response("Execution Blocked: Inline command evaluation and module execution flags (-c, -e, --command, -m) are forbidden.")]
+            if token not in allowed_zero_arg_flags:
+                return [_format_text_response(f"Execution Blocked: Unsupported Python interpreter flag '{token}' before script path.")]
+            idx += 1
+            continue
+        target_script = token
+        break
 
-    # Security: Locate the first positional script argument (skipping safe interpreter flags
-    # like `-u` or `-B`) and verify it resides strictly inside the canonical workspace root.
-    positional_scripts = [tok for tok in cmd_parts[1:] if not tok.startswith("-")]
-    if not positional_scripts:
+    if not target_script:
         return [_format_text_response("Execution Blocked: Python execution command must target a script inside the workspace boundary.")]
-    target_script = positional_scripts[0]
     script_path = Path(target_script)
     resolved_root = Path(workspace_root).resolve()
     if not script_path.is_absolute():

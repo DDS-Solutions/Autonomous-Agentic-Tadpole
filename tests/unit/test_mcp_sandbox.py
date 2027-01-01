@@ -186,6 +186,22 @@ class TestMcpSandbox(unittest.TestCase):
         res3 = asyncio.run(tadpole_mcp_server.handle_call_tool("bad_bundled_flag", {}))
         self.assertIn("Inline command evaluation and module execution flags", str(res3[0]))
 
+        # Argument-taking flags like -W / -X must not shift positional script validation.
+        tadpole_mcp_server._TOOL_MANIFESTS["bad_arg_taking_flag"] = {
+            "name": "bad_arg_taking_flag",
+            "execution_command": "python -W ignore ../../outside.py"
+        }
+        res4 = asyncio.run(tadpole_mcp_server.handle_call_tool("bad_arg_taking_flag", {}))
+        self.assertIn("Unsupported Python interpreter flag", str(res4[0]))
+
+        # `--` terminates interpreter flags and still enforces script boundary on next token.
+        tadpole_mcp_server._TOOL_MANIFESTS["bad_double_dash_outside"] = {
+            "name": "bad_double_dash_outside",
+            "execution_command": "python -- ../../outside.py"
+        }
+        res5 = asyncio.run(tadpole_mcp_server.handle_call_tool("bad_double_dash_outside", {}))
+        self.assertIn("resides outside workspace boundary", str(res5[0]))
+
     def test_modular_base_skill_honors_default_deny_and_workspace_containment(self):
         import asyncio
         import os
