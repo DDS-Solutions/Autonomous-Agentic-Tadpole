@@ -832,6 +832,36 @@ async fn test_parameter_smuggling_and_fr11_normalized_prefix_blocked() {
         .await
         .expect_err("FR-11 must block ./server-rs/ mutations");
     assert!(matches!(fr11_err, error::ToolExecutionError::SecurityBlocked(_)));
+
+    // 3. `dir` alias on grep_search MUST honor Mandate.path_boundary & conflict checks
+    let dir_escape_fc = ToolCall {
+        name: "grep_search".to_string(),
+        args: serde_json::json!({ "dir": "server-rs/src", "query": "router" }),
+    };
+    let dir_err = sec_mgr
+        .pre_validate(&runner, &ctx, &dir_escape_fc)
+        .await
+        .expect_err("grep_search dir outside Mandate.path_boundary must fail closed");
+    assert!(matches!(dir_err, error::ToolExecutionError::SecurityBlocked(_)));
+
+    let dir_conflict_fc = ToolCall {
+        name: "grep_search".to_string(),
+        args: serde_json::json!({ "path": "docs", "dir": "server-rs/src", "query": "router" }),
+    };
+    assert!(matches!(
+        sec_mgr.pre_validate(&runner, &ctx, &dir_conflict_fc).await,
+        Err(error::ToolExecutionError::SecurityBlocked(_))
+    ));
+
+    // 4. delete_file on secret file via `path` alias MUST fail closed
+    let del_secret_fc = ToolCall {
+        name: "delete_file".to_string(),
+        args: serde_json::json!({ "path": ".env" }),
+    };
+    assert!(matches!(
+        runner.handle_delete_file(&ctx, &del_secret_fc).await,
+        Err(error::ToolExecutionError::SecurityBlocked(_))
+    ));
 }
 
 #[tokio::test]

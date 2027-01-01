@@ -335,19 +335,26 @@ impl AgentRunner {
         let mission = if execution_mode.creates_mission() {
             // Crash-recovery resumption: if `cluster_id` or `root_mission_id` references an
             // existing `suspended` mission for this agent, re-attach it so durable checkpoints resume.
-            let resume_candidate = payload
+            let cluster_cand = payload
                 .cluster_id
                 .as_deref()
-                .or(payload.root_mission_id.as_deref())
+                .map(str::trim)
+                .filter(|id| !id.is_empty());
+            let root_cand = payload
+                .root_mission_id
+                .as_deref()
                 .map(str::trim)
                 .filter(|id| !id.is_empty());
 
-            let resumed_mission = if let Some(candidate_id) = resume_candidate {
+            let resumed_mission = if cluster_cand.is_some() || root_cand.is_some() {
                 sqlx::query_as::<sqlx::Sqlite, crate::agent::types::Mission>(
                     "SELECT id, agent_id, title, status, created_at, updated_at, budget_usd, cost_usd, is_degraded, is_pinned, active_node_id \
-                     FROM mission_history WHERE id = ?1 AND agent_id = ?2 AND status = 'suspended' LIMIT 1",
+                     FROM mission_history \
+                     WHERE ((?1 IS NOT NULL AND id = ?1) OR (?2 IS NOT NULL AND id = ?2)) \
+                       AND agent_id = ?3 AND status = 'suspended' LIMIT 1",
                 )
-                .bind(candidate_id)
+                .bind(cluster_cand)
+                .bind(root_cand)
                 .bind(agent_id)
                 .fetch_optional(&mut *tx)
                 .await?

@@ -168,6 +168,12 @@ impl AgentRunner {
                 final_filename = resolved.clone();
             }
         }
+        if crate::utils::security::is_prohibited_secret_path(&final_filename) {
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Access to sensitive secret/credential file '{}' is prohibited.",
+                final_filename
+            )));
+        }
 
         match adapter.read_file(&final_filename).await {
             Ok(content) => {
@@ -332,10 +338,15 @@ impl AgentRunner {
                     line_nums.join(", ")
                 )));
             }
-            let out = if replace_all {
-                existing.replace(target, replacement)
+            let effective_replacement = if uses_crlf && !replacement.contains("\r\n") && replacement.contains('\n') {
+                std::borrow::Cow::Owned(replacement.replace('\n', "\r\n"))
             } else {
-                existing.replacen(target, replacement, 1)
+                std::borrow::Cow::Borrowed(replacement)
+            };
+            let out = if replace_all {
+                existing.replace(target, effective_replacement.as_ref())
+            } else {
+                existing.replacen(target, effective_replacement.as_ref(), 1)
             };
             let count = if replace_all { exact_offsets.len() } else { 1 };
             (out, count)
@@ -569,11 +580,18 @@ impl AgentRunner {
         ctx: &RunContext,
         fc: &crate::agent::types::ToolCall,
     ) -> Result<String, ToolExecutionError> {
-        let filename = fc
-            .args
-            .get("filename")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let filename = crate::agent::runner::tools::extract_target_path(&fc.args).unwrap_or("");
+        if filename.is_empty() {
+            return Err(ToolExecutionError::Validation(
+                "delete_file requires a non-empty 'filename' (or 'path') parameter.".to_string(),
+            ));
+        }
+        if crate::utils::security::is_prohibited_secret_path(filename) {
+            return Err(ToolExecutionError::SecurityBlocked(format!(
+                "Deleting sensitive secret/credential file '{}' is prohibited.",
+                filename
+            )));
+        }
 
         tracing::info!(
             "🗑️ [Workspace] Agent {} requesting deletion of: {}",

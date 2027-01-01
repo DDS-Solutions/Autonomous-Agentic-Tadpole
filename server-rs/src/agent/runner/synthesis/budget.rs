@@ -128,6 +128,7 @@ impl AgentRunner {
     }
 
     /// Computes the usable prompt token budget derived from model context window
+    /// (honoring `OLLAMA_NUM_CTX` for local Ollama/Local models when `context_window` is unset).
     pub(crate) fn compute_prompt_token_budget(&self, ctx: &RunContext) -> usize {
         if let Some(cw) = ctx.model_config.context_window {
             let max_resp = ctx.model_config.max_tokens.unwrap_or(4096) as usize;
@@ -135,9 +136,22 @@ impl AgentRunner {
         } else if let Some(tpm) = ctx.model_config.tpm {
             tpm as usize
         } else {
-            let cw = 32_768;
+            let is_local = matches!(
+                ctx.model_config.provider,
+                crate::agent::types::ModelProvider::Ollama
+                    | crate::agent::types::ModelProvider::Local
+            );
+            let cw = if is_local {
+                std::env::var("OLLAMA_NUM_CTX")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .filter(|&v| v >= 2048)
+                    .unwrap_or(32_768)
+            } else {
+                32_768
+            };
             let max_resp = ctx.model_config.max_tokens.unwrap_or(4096) as usize;
-            cw - max_resp
+            cw.saturating_sub(max_resp).max(512)
         }
     }
 }

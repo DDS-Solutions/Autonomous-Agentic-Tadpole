@@ -83,11 +83,21 @@ pub fn extract_target_path(args: &serde_json::Value) -> Option<&str> {
     None
 }
 
-/// Detects parameter smuggling where multiple path aliases (`path`, `filename`, `file_path`, etc.)
-/// are supplied simultaneously with distinct values. Returns `Some((first, conflicting))` on mismatch.
+/// Detects parameter smuggling where multiple path/directory aliases (`path`, `filename`,
+/// `file_path`, `dir`, `directory`, etc.) are supplied simultaneously with distinct values.
 pub fn has_conflicting_path_aliases(args: &serde_json::Value) -> Option<(String, String)> {
+    const ALL_PATH_OR_DIR_ALIASES: &[&str] = &[
+        "path",
+        "file_path",
+        "target_path",
+        "filename",
+        "file_name",
+        "file",
+        "dir",
+        "directory",
+    ];
     let mut first_norm: Option<(String, String)> = None;
-    for key in PATH_ARG_ALIASES {
+    for key in ALL_PATH_OR_DIR_ALIASES {
         if let Some(val) = args.get(*key).and_then(|v| v.as_str()).map(str::trim) {
             if val.is_empty() {
                 continue;

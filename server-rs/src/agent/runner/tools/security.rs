@@ -414,8 +414,9 @@ fn is_safe_skill(name: &str, normalized_name: &str, runner: &AgentRunner) -> boo
 
 fn extract_path_arg(args: &serde_json::Value) -> Option<&str> {
     super::extract_target_path(args).or_else(|| {
-        args.get("target")
+        args.get("dir")
             .or_else(|| args.get("directory"))
+            .or_else(|| args.get("target"))
             .and_then(|v| v.as_str())
             .map(str::trim)
             .filter(|s| !s.is_empty())

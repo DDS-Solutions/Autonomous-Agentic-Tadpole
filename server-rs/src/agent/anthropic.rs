@@ -158,13 +158,31 @@ impl AnthropicProvider {
             });
         };
 
+        let flush_pending_tool_results = |out: &mut Vec<AnthropicMessage>,
+                                          pending: &mut std::collections::HashSet<String>| {
+            if pending.is_empty() {
+                return;
+            }
+            let mut sorted_ids: Vec<String> = pending.drain().collect();
+            sorted_ids.sort();
+            let missing_results: Vec<AnthropicContentBlock> = sorted_ids
+                .into_iter()
+                .map(|id| AnthropicContentBlock::ToolResult {
+                    tool_use_id: id,
+                    content: "(No tool result recorded)".to_string(),
+                    cache_control: None,
+                })
+                .collect();
+            push_blocks(out, "user", missing_results);
+        };
+
         for msg in messages {
             match msg {
                 ChatMessage::System { .. } => {
                     // System messages are handled in request.system
                 }
                 ChatMessage::User { content, cache_control } => {
-                    pending_tool_use_ids.clear();
+                    flush_pending_tool_results(&mut anthropic_messages, &mut pending_tool_use_ids);
                     push_blocks(
                         &mut anthropic_messages,
                         "user",
@@ -181,7 +199,7 @@ impl AnthropicProvider {
                     );
                 }
                 ChatMessage::Assistant { content, tool_calls } => {
-                    pending_tool_use_ids.clear();
+                    flush_pending_tool_results(&mut anthropic_messages, &mut pending_tool_use_ids);
                     let mut blocks = Vec::new();
                     if !content.is_empty() {
                         blocks.push(AnthropicContentBlock::Text {
