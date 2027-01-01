@@ -76,7 +76,7 @@ tree-sitter-typescript = "0.23"
 walkdir = "3.1"
 bm25 = { version = "2.3.2", features = ["parallelism"] }
 # Vector Database (Optional for Legacy CPUs)
-lancedb = { version = "0.27.2", optional = true }
+lancedb = { version = "0.42.1", optional = true }
 arrow-schema = { version = "57.3", optional = true }
 arrow-array = { version = "57.3", optional = true }
 
