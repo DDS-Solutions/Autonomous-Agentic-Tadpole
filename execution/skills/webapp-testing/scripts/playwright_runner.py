@@ -1,31 +1,20 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**Skill: webapp-testing**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[playwright_runner]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-Skill: webapp-testing
-Script: playwright_runner.py
-Purpose: Run basic Playwright browser tests
-Usage: python playwright_runner.py <url> [--screenshot]
-Output: JSON with page info, health status, and optional screenshot path
-Note: Requires playwright (pip install playwright && playwright install chromium)
-Screenshots: Saved to system temp directory (auto-cleaned by OS)
+@docs ARCHITECTURE:SovereignArchitecture
+
+### AI Assist Note
+**🎭 Playwright E2E Runner**: Executes high-fidelity browser tests to verify UI health, performance, and accessibility. 
+Captures visual snapshots and performance timings to ensure that the sovereign interface remains functional across all supported viewports.
+
+### 🔍 Debugging & Observability
+- **Failure Path**: Browser context initialization failure or UI selector timeouts in high-latency environments.
+- **Telemetry Link**: Search `[playwright_runner]` in system logs.
 """
 import sys
 import json
 import os
 import tempfile
 from datetime import datetime
-from typing import Dict, Any, List, Optional, TypedDict, Union
 
 # Fix Windows console encoding for Unicode output
 try:
@@ -41,23 +30,7 @@ except ImportError:
     PLAYWRIGHT_AVAILABLE = False
 
 
-class BrowserActionResult(TypedDict):
-    url: str
-    timestamp: str
-    status: str
-    page: Optional[Dict[str, Any]]
-    health: Optional[Dict[str, bool]]
-    performance: Optional[Dict[str, Union[int, float]]]
-    elements: Optional[Dict[str, int]]
-    accessibility: Optional[Dict[str, Any]]
-    screenshot: Optional[str]
-    screenshot_note: Optional[str]
-    summary: Optional[str]
-    error: Optional[str]
-    fix: Optional[str]
-
-
-def run_basic_test(url: str, take_screenshot: bool = False) -> BrowserActionResult:
+def run_basic_test(url: str, take_screenshot: bool = False) -> dict:
     """Run basic browser test on URL."""
     if not PLAYWRIGHT_AVAILABLE:
         return {
@@ -65,20 +38,10 @@ def run_basic_test(url: str, take_screenshot: bool = False) -> BrowserActionResu
             "fix": "pip install playwright && playwright install chromium"
         }
     
-    result: BrowserActionResult = {
+    result = {
         "url": url,
         "timestamp": datetime.now().isoformat(),
-        "status": "pending",
-        "page": None,
-        "health": None,
-        "performance": None,
-        "elements": None,
-        "accessibility": None,
-        "screenshot": None,
-        "screenshot_note": None,
-        "summary": None,
-        "error": None,
-        "fix": None
+        "status": "pending"
     }
     
     try:
@@ -151,26 +114,12 @@ def run_basic_test(url: str, take_screenshot: bool = False) -> BrowserActionResu
     return result
 
 
-def run_accessibility_check(url: str) -> BrowserActionResult:
+def run_accessibility_check(url: str) -> dict:
     """Run basic accessibility check."""
     if not PLAYWRIGHT_AVAILABLE:
-        return {"error": "Playwright not installed", "url": url, "timestamp": datetime.now().isoformat(), "status": "error"} # Minimal result
+        return {"error": "Playwright not installed"}
     
-    result: BrowserActionResult = {
-        "url": url,
-        "timestamp": datetime.now().isoformat(),
-        "status": "pending",
-        "accessibility": {},
-        "page": None,
-        "health": None,
-        "performance": None,
-        "elements": None,
-        "screenshot": None,
-        "screenshot_note": None,
-        "summary": None,
-        "error": None,
-        "fix": None
-    }
+    result = {"url": url, "accessibility": {}}
     
     try:
         with sync_playwright() as p:
@@ -203,6 +152,7 @@ def run_accessibility_check(url: str) -> BrowserActionResult:
 
 
 if __name__ == "__main__":
+    print("[playwright_runner] Initializing Playwright browser test suite...")
     if len(sys.argv) < 2:
         print(json.dumps({
             "error": "Usage: python playwright_runner.py <url> [--screenshot] [--a11y]",

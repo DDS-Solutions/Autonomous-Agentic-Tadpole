@@ -1,26 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**Test Runner - Unified test execution and coverage reporting**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[test_runner]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-Test Runner - Unified test execution and coverage reporting
-Runs tests and generates coverage report based on project type.
+@docs ARCHITECTURE:SovereignArchitecture
 
-Usage:
-    python test_runner.py <project_path> [--coverage]
+### AI Assist Note
+**🧪 Unified Test Runner**: Orchestrates the execution of multi-language test suites (Jest, Vitest, Pytest) and aggregates coverage metrics. 
+Ensures that all sovereign modules maintain high-fidelity functional parity before deployment.
 
-Supports:
-    - Node.js: npm test, jest, vitest
-    - Python: pytest, unittest
+### 🔍 Debugging & Observability
+- **Failure Path**: Test runner (jest/pytest) failing to initialize or coverage thresholds not met.
+- **Telemetry Link**: Search `[test_runner]` in system logs.
 """
 
 import subprocess
@@ -28,7 +16,6 @@ import sys
 import json
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Any, Optional, TypedDict
 
 # Fix Windows console encoding
 try:
@@ -37,22 +24,23 @@ except:
     pass
 
 
-class TestFrameworkInfo(TypedDict):
-    type: str
-    framework: Optional[str]
-    cmd: Optional[List[str]]
-    coverage_cmd: Optional[List[str]]
+def _npm() -> str:
+    """Return platform-appropriate npm executable name."""
+    return "npm.cmd" if sys.platform == "win32" else "npm"
 
+def _npx() -> str:
+    """Return platform-appropriate npx executable name."""
+    return "npx.cmd" if sys.platform == "win32" else "npx"
 
-def detect_test_framework(project_path: Path) -> TestFrameworkInfo:
+def detect_test_framework(project_path: Path) -> dict:
     """Detect test framework and commands."""
-    result: TestFrameworkInfo = {
+    result = {
         "type": "unknown",
         "framework": None,
         "cmd": None,
         "coverage_cmd": None
     }
-    
+
     # Node.js project
     package_json = project_path / "package.json"
     if package_json.exists():
@@ -61,53 +49,44 @@ def detect_test_framework(project_path: Path) -> TestFrameworkInfo:
             pkg = json.loads(package_json.read_text(encoding='utf-8'))
             scripts = pkg.get("scripts", {})
             deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
-            
+
             # Check for test script
             if "test" in scripts:
                 result["framework"] = "npm test"
-                result["cmd"] = ["npm", "test"]
-                
+                result["cmd"] = [_npm(), "test"]
+
                 # Try to detect specific framework for coverage
                 if "vitest" in deps:
                     result["framework"] = "vitest"
-                    result["coverage_cmd"] = ["npx", "vitest", "run", "--coverage"]
+                    result["coverage_cmd"] = [_npx(), "vitest", "run", "--coverage"]
                 elif "jest" in deps:
                     result["framework"] = "jest"
-                    result["coverage_cmd"] = ["npx", "jest", "--coverage"]
+                    result["coverage_cmd"] = [_npx(), "jest", "--coverage"]
             elif "vitest" in deps:
                 result["framework"] = "vitest"
-                result["cmd"] = ["npx", "vitest", "run"]
-                result["coverage_cmd"] = ["npx", "vitest", "run", "--coverage"]
+                result["cmd"] = [_npx(), "vitest", "run"]
+                result["coverage_cmd"] = [_npx(), "vitest", "run", "--coverage"]
             elif "jest" in deps:
                 result["framework"] = "jest"
-                result["cmd"] = ["npx", "jest"]
-                result["coverage_cmd"] = ["npx", "jest", "--coverage"]
-                
+                result["cmd"] = [_npx(), "jest"]
+                result["coverage_cmd"] = [_npx(), "jest", "--coverage"]
+
         except:
             pass
-    
+
     # Python project
     if (project_path / "pyproject.toml").exists() or (project_path / "requirements.txt").exists():
         result["type"] = "python"
         result["framework"] = "pytest"
         result["cmd"] = ["python", "-m", "pytest", "-v"]
         result["coverage_cmd"] = ["python", "-m", "pytest", "--cov", "--cov-report=term-missing"]
-    
+
     return result
 
 
-class RunTestResult(TypedDict):
-    passed: bool
-    output: str
-    error: str
-    tests_run: int
-    tests_passed: int
-    tests_failed: int
-
-
-def run_tests(cmd: List[str], cwd: Path) -> RunTestResult:
+def run_tests(cmd: list, cwd: Path) -> dict:
     """Run tests and return results."""
-    result: RunTestResult = {
+    result = {
         "passed": False,
         "output": "",
         "error": "",
@@ -117,14 +96,6 @@ def run_tests(cmd: List[str], cwd: Path) -> RunTestResult:
     }
     
     try:
-        # Windows compatibility for npm/npx
-        import platform
-        if platform.system() == "Windows":
-            if cmd[0] in ["npm", "npx"]:
-                # Force .cmd extension on Windows
-                if not cmd[0].lower().endswith(".cmd"):
-                    cmd[0] = f"{cmd[0]}.cmd"
-        
         proc = subprocess.run(
             cmd,
             cwd=str(cwd),
@@ -132,8 +103,7 @@ def run_tests(cmd: List[str], cwd: Path) -> RunTestResult:
             text=True,
             encoding='utf-8',
             errors='replace',
-            timeout=300,  # 5 min timeout for tests
-            shell=platform.system() == "Windows"
+            timeout=300  # 5 min timeout for tests
         )
         
         result["output"] = proc.stdout[:3000] if proc.stdout else ""
@@ -175,7 +145,8 @@ def run_tests(cmd: List[str], cwd: Path) -> RunTestResult:
     return result
 
 
-def main() -> None:
+def main():
+    print("[test_runner] Initializing unified test suite execution...")
     project_path = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     with_coverage = "--coverage" in sys.argv
     

@@ -1,16 +1,14 @@
+#!/usr/bin/env python3
 """
-@docs ARCHITECTURE:Infrastructure:Execution
+@docs ARCHITECTURE:Registry:Skills
 
 ### AI Assist Note
-**Schema Validator - Database schema validation**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
+**🗄️ Schema Validator**: Ensures database schema integrity and normalization standards across sovereign Tadpole OS persistence layers.
 
 ### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
+- **Failure Path**: SQL/JSON schema validation failure or non-compliant indexing detected.
 - **Telemetry Link**: Search `[schema_validator]` in system logs.
 """
-
-#!/usr/bin/env python3
 """
 Schema Validator - Database schema validation
 Validates Prisma schemas and checks for common issues.
@@ -29,7 +27,6 @@ import sys
 import json
 import re
 from pathlib import Path
-from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 # Fix Windows console encoding
@@ -105,6 +102,7 @@ def validate_prisma_schema(file_path: Path) -> list:
 
 
 def main():
+    print("[schema_validator] Initializing schema integrity analysis...")
     project_path = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     
     print(f"\n{'='*60}")

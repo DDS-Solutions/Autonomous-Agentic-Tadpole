@@ -1,20 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**React Performance Checker**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[react_performance_checker]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-React Performance Checker
-Automated performance audit for React/Next.js projects
-Based on Vercel Engineering best practices
+@docs ARCHITECTURE:SovereignArchitecture
+
+### AI Assist Note
+**⚛️ React Performance Auditor**: Executes high-fidelity performance scans based on Vercel Engineering standards. 
+Identifies critical bottlenecks like network waterfalls, barrel import bloat, and redundant re-renders to ensure sub-second UI responsiveness.
+
+### 🔍 Debugging & Observability
+- **Failure Path**: React hooks used outside of component scope or missing dependency arrays in `useEffect`.
+- **Telemetry Link**: Search `[react_performance_checker]` in system logs.
 """
 
 import os
@@ -245,7 +239,7 @@ class PerformanceChecker:
 
 def main():
     import sys
-
+    print("[react_performance_checker] Initializing React performance checker...")
     if len(sys.argv) < 2:
         print("Usage: python react_performance_checker.py <project_path>")
         sys.exit(1)

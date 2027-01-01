@@ -1,19 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**Conversion Script: React Best Practices → .agent Format**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[convert_rules]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-Conversion Script: React Best Practices → .agent Format
-Merges 59 individual rules into 8 grouped section files
+@docs ARCHITECTURE:SovereignArchitecture
+
+### AI Assist Note
+**🔄 Rule Conversion Utility**: Orchestrates the transformation of raw React best practices into structured .agent documentation. 
+Ensures that the sovereign knowledge base remains synchronized with the latest engineering standards.
+
+### 🔍 Debugging & Observability
+- **Failure Path**: Legacy rule format mismatch or output directory permission errors.
+- **Telemetry Link**: Search `[convert_rules]` in system logs.
 """
 
 import os
@@ -195,6 +190,7 @@ This section contains **{len(rules)} rules** focused on {section_title.lower()}.
 
 
 def main():
+    print("[convert_rules] Initializing rule conversion pipeline...")
     """Main conversion function"""
     # Paths
     base_dir = Path(__file__).parent.parent.parent.parent.parent

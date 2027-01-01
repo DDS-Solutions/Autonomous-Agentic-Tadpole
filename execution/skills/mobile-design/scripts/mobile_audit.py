@@ -1,80 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**Mobile UX Audit Script - Full Mobile Design Coverage**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[mobile_audit]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-Mobile UX Audit Script - Full Mobile Design Coverage
+@docs ARCHITECTURE:SovereignArchitecture
 
-Analyzes React Native / Flutter code for compliance with:
+### AI Assist Note
+**📱 Mobile Design Auditor**: Verifies UI compliance for mobile-first views in the Tadpole OS interface. 
+Checks for touch target size, responsive layout constraints, and platform-specific aesthetic parity.
 
-1. TOUCH PSYCHOLOGY (touch-psychology.md):
-   - Touch Target Sizes (44pt iOS, 48dp Android, 44px WCAG)
-   - Touch Target Spacing (8px minimum gap)
-   - Thumb Zone Placement (primary CTAs at bottom)
-   - Gesture Alternatives (visible buttons for swipe)
-   - Haptic Feedback Patterns
-   - Touch Feedback Timing (<50ms)
-   - Touch Accessibility (motor impairment support)
-
-2. MOBILE PERFORMANCE (mobile-performance.md):
-   - ScrollView vs FlatList (CRITICAL)
-   - React.memo for List Items
-   - useCallback for renderItem
-   - Stable keyExtractor (NOT index)
-   - useNativeDriver for Animations
-   - Memory Leak Prevention (cleanup)
-   - Console.log Detection
-   - Inline Function Detection
-   - Animation Performance (transform/opacity only)
-
-3. MOBILE NAVIGATION (mobile-navigation.md):
-   - Tab Bar Max Items (5)
-   - Tab State Preservation
-   - Proper Back Handling
-   - Deep Link Support
-   - Navigation Structure
-
-4. MOBILE TYPOGRAPHY (mobile-typography.md):
-   - System Font Usage
-   - Dynamic Type Support (iOS)
-   - Text Scaling Constraints
-   - Mobile Line Height
-   - Font Size Limits
-
-5. MOBILE COLOR SYSTEM (mobile-color-system.md):
-   - Pure Black Avoidance (#000000)
-   - OLED Optimization
-   - Dark Mode Support
-   - Contrast Ratios
-
-6. PLATFORM iOS (platform-ios.md):
-   - SF Symbols Usage
-   - iOS Navigation Patterns
-   - iOS Haptic Types
-   - iOS-Specific Components
-
-7. PLATFORM ANDROID (platform-android.md):
-   - Material Icons Usage
-   - Android Navigation Patterns
-   - Ripple Effects
-   - Android-Specific Components
-
-8. MOBILE BACKEND (mobile-backend.md):
-   - Secure Storage (NOT AsyncStorage)
-   - Offline Handling
-   - Push Notification Support
-   - API Response Caching
-
-Total: 50+ mobile-specific checks
+### 🔍 Debugging & Observability
+- **Failure Path**: Viewport meta-tag missing or non-responsive CSS units (px) detected in high-traffic pages.
+- **Telemetry Link**: Search `[mobile_audit]` in system logs.
 """
 
 import sys
@@ -82,7 +16,6 @@ import os
 import re
 import json
 from pathlib import Path
-from typing import List, Dict, Any, Optional
 
 class MobileAuditor:
     def __init__(self):
@@ -642,6 +575,7 @@ class MobileAuditor:
 
 
 def main():
+    print("[mobile_audit] Initializing mobile responsiveness audit...")
     if len(sys.argv) < 2:
         print("Usage: python mobile_audit.py <directory>")
         sys.exit(1)

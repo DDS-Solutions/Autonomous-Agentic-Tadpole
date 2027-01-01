@@ -1,40 +1,20 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**SEO Checker - Search Engine Optimization Audit**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[seo_checker]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-SEO Checker - Search Engine Optimization Audit
-Checks HTML/JSX/TSX pages for SEO best practices.
+@docs ARCHITECTURE:SovereignArchitecture
 
-PURPOSE:
-    - Verify meta tags, titles, descriptions
-    - Check Open Graph tags for social sharing
-    - Validate heading hierarchy
-    - Check image accessibility (alt attributes)
+### AI Assist Note
+**🔍 SEO Compliance Checker**: Performs static analysis on HTML and JSX/TSX files to ensure search engine visibility. 
+Validates meta-tags, Open Graph schema, and heading hierarchy to maintain the sovereign reach and visibility standards of the project.
 
-WHAT IT CHECKS:
-    - HTML files (actual web pages)
-    - JSX/TSX files (React page components)
-    - Only files that are likely PUBLIC pages
-
-Usage:
-    python seo_checker.py <project_path>
+### 🔍 Debugging & Observability
+- **Failure Path**: Missing meta titles/descriptions or broken canonical links in public-facing pages.
+- **Telemetry Link**: Search `[seo_checker]` in system logs.
 """
 import sys
 import json
 import re
 from pathlib import Path
 from datetime import datetime
-from typing import List, Set, Dict, Any, TypedDict
 
 # Fix Windows console encoding
 try:
@@ -47,8 +27,8 @@ except:
 SKIP_DIRS = {
     'node_modules', '.next', 'dist', 'build', '.git', '.github',
     '__pycache__', '.vscode', '.idea', 'coverage', 'test', 'tests',
-    '__tests__', 'spec', 'docs', 'documentation', 'examples',
-    'playwright-report', '.gemini'
+    '__tests__', 'spec', 'docs', 'documentation', 'examples', '.tmp', 'tmp',
+    'playwright-report', 'test-results', '.gemini'
 }
 
 # Files to skip (not pages)
@@ -89,41 +69,39 @@ def is_page_file(file_path: Path) -> bool:
     return False
 
 
-def find_pages(project_path: Path) -> List[Path]:
+def find_pages(project_path: Path) -> list:
     """Find page files to check."""
-    patterns = ['**/*.html', '**/*.htm', '**/*.jsx', '**/*.tsx']
-    
     files = []
-    for pattern in patterns:
-        for f in project_path.glob(pattern):
-            # Skip excluded directories
-            if any(skip in f.parts for skip in SKIP_DIRS):
-                continue
-            
-            # Check if it's likely a page
-            if is_page_file(f):
-                files.append(f)
+    import os
+    for root, dirs, filenames in os.walk(project_path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for filename in filenames:
+            ext = os.path.splitext(filename)[1].lower()
+            if ext in {'.html', '.htm', '.jsx', '.tsx'}:
+                f = Path(root) / filename
+                if is_page_file(f):
+                    files.append(f)
+                    if len(files) >= 50:
+                        return files
     
-    return files[:50]  # Limit to 50 files
+    return files
 
 
-class PageAuditResult(TypedDict):
-    file: str
-    issues: List[str]
 
-
-def check_page(file_path: Path) -> PageAuditResult:
+def check_page(file_path: Path) -> dict:
     """Check a single page for SEO issues."""
-    issues: List[str] = []
+    issues = []
     
     try:
         content = file_path.read_text(encoding='utf-8', errors='ignore')
     except Exception as e:
         return {"file": str(file_path.name), "issues": [f"Error: {e}"]}
     
-    # Detect if this is a layout/template file (has Head component or HTML head tag)
-    is_layout = '<Head' in content or re.search(r'<head\b', content, re.I)
-    
+    # Detect if this is a layout/template file (has Head component or <head> element)
+    # Use precise matching to avoid false positives from <header> elements
+    is_layout = ('Head>' in content or '<head>' in content.lower() or
+                 '<head ' in content.lower() or '\n<head\n' in content.lower())
+
     # 1. Title tag
     has_title = '<title' in content.lower() or 'title=' in content or 'Head>' in content
     if not has_title and is_layout:
@@ -159,12 +137,14 @@ def check_page(file_path: Path) -> PageAuditResult:
     # has_canonical = 'rel="canonical"' in content.lower()
     
     return {
-        "file": str(file_path.name),
+        "file": str(file_path),
         "issues": issues
     }
 
 
-def main() -> None:
+
+def main():
+    print("[seo_checker] Initializing SEO compliance audit...")
     project_path = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     
     print(f"\n{'='*60}")

@@ -92,8 +92,8 @@ VERIFICATION_SUITE = [
             ("Documentation Parity", "execution/parity_guard.py", True),
             ("AI Context Alignment", "execution/verify_ai_context.py", True),
             ("Nexus Invariant Guard", "execution/nexus_adversarial_guard.py", True),
-            ("Lint Check", ".agent/skills/lint-and-validate/scripts/lint_runner.py", True),
-            ("Type Coverage", ".agent/skills/lint-and-validate/scripts/type_coverage.py", False),
+            ("Lint Check", "execution/skills/lint-and-validate/scripts/lint_runner.py", True),
+            ("Type Coverage", "execution/skills/lint-and-validate/scripts/type_coverage.py", False),
         ]
     },
     
@@ -103,7 +103,7 @@ VERIFICATION_SUITE = [
         "checks": [
             ("Database Health Check", "execution/db_health_check.py", True),
             ("Audit Chain Verification", "execution/verify_audit_chain.py", True),
-            ("Schema Validation", ".agent/skills/database-design/scripts/schema_validator.py", False),
+            ("Schema Validation", "execution/skills/database-design/scripts/schema_validator.py", False),
         ]
     },
     
@@ -111,7 +111,7 @@ VERIFICATION_SUITE = [
     {
         "category": "Testing",
         "checks": [
-            ("Test Suite", ".agent/skills/testing-patterns/scripts/test_runner.py", False),
+            ("Test Suite", "execution/skills/testing-patterns/scripts/test_runner.py", False),
         ]
     },
     
@@ -119,8 +119,8 @@ VERIFICATION_SUITE = [
     {
         "category": "UX & Accessibility",
         "checks": [
-            ("UX Audit", ".agent/skills/frontend-design/scripts/ux_audit.py", False),
-            ("Accessibility Check", ".agent/skills/frontend-design/scripts/accessibility_checker.py", False),
+            ("UX Audit", "execution/skills/frontend-design/scripts/ux_audit.py", False),
+            ("Accessibility Check", "execution/skills/frontend-design/scripts/accessibility_checker.py", False),
         ]
     },
     
@@ -128,8 +128,8 @@ VERIFICATION_SUITE = [
     {
         "category": "SEO & Content",
         "checks": [
-            ("SEO Check", ".agent/skills/seo-fundamentals/scripts/seo_checker.py", False),
-            ("GEO Check", ".agent/skills/geo-fundamentals/scripts/geo_checker.py", False),
+            ("SEO Check", "execution/skills/seo-fundamentals/scripts/seo_checker.py", False),
+            ("GEO Check", "execution/skills/geo-fundamentals/scripts/geo_checker.py", False),
         ]
     },
     
@@ -138,7 +138,7 @@ VERIFICATION_SUITE = [
         "category": "Performance",
         "requires_url": True,
         "checks": [
-            ("Lighthouse Audit", ".agent/skills/performance-profiling/scripts/lighthouse_audit.py", True),
+            ("Lighthouse Audit", "execution/skills/performance-profiling/scripts/lighthouse_audit.py", True),
             ("Bundle Analysis", ".agent/skills/performance-profiling/scripts/bundle_analyzer.py", False),
         ]
     },
@@ -148,7 +148,7 @@ VERIFICATION_SUITE = [
         "category": "E2E Testing",
         "requires_url": True,
         "checks": [
-            ("Playwright E2E", ".agent/skills/webapp-testing/scripts/playwright_runner.py", False),
+            ("Playwright E2E", "execution/skills/webapp-testing/scripts/playwright_runner.py", False),
         ]
     },
     
@@ -156,7 +156,7 @@ VERIFICATION_SUITE = [
     {
         "category": "Mobile",
         "checks": [
-            ("Mobile Audit", ".agent/skills/mobile-design/scripts/mobile_audit.py", False),
+            ("Mobile Audit", "execution/skills/mobile-design/scripts/mobile_audit.py", False),
         ]
     },
     
@@ -164,7 +164,7 @@ VERIFICATION_SUITE = [
     {
         "category": "Internationalization",
         "checks": [
-            ("i18n Check", ".agent/skills/i18n-localization/scripts/i18n_checker.py", False),
+            ("i18n Check", "execution/skills/i18n-localization/scripts/i18n_checker.py", False),
         ]
     },
 ]

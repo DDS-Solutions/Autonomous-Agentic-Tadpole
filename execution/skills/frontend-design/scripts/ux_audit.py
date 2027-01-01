@@ -1,104 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**UX Audit Script - Full Frontend Design Coverage**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[ux_audit]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-UX Audit Script - Full Frontend Design Coverage
+@docs ARCHITECTURE:SovereignArchitecture
 
-Analyzes code for compliance with:
+### AI Assist Note
+**🎨 UX Auditor**: Conducts deep psychological and aesthetic analysis of frontend components. 
+Validates compliance with Hick's Law, Fitts' Law, and the critical "Purple Ban" to ensure a premium, sovereign user experience.
 
-1. CORE PSYCHOLOGY LAWS:
-   - Hick's Law (nav items, form complexity)
-   - Fitts' Law (target sizes, touch targets)
-   - Miller's Law (chunking, memory limits)
-   - Von Restorff Effect (primary CTA visibility)
-   - Serial Position Effect (important items at start/end)
-
-2. EMOTIONAL DESIGN (Don Norman):
-   - Visceral (first impressions, gradients, animations)
-   - Behavioral (feedback, usability, performance)
-   - Reflective (brand story, values, identity)
-
-3. TRUST BUILDING:
-   - Security signals (SSL, encryption on forms)
-   - Social proof (testimonials, reviews, logos)
-   - Authority indicators (certifications, awards, media)
-
-4. COGNITIVE LOAD MANAGEMENT:
-   - Progressive disclosure (accordion, tabs, "Advanced")
-   - Visual noise (too many colors/borders)
-   - Familiar patterns (labels, standard conventions)
-
-5. PERSUASIVE DESIGN (Ethical):
-   - Smart defaults (pre-selected options)
-   - Anchoring (original vs discount price)
-   - Social proof (live indicators, numbers)
-   - Progress indicators (progress bars, steps)
-
-6. TYPOGRAPHY SYSTEM (9 sections):
-   - Font Pairing (max 3 families)
-   - Line Length (45-75ch)
-   - Line Height (proper ratios)
-   - Letter Spacing (uppercase, display text)
-   - Weight and Emphasis (contrast levels)
-   - Responsive Typography (clamp())
-   - Hierarchy (sequential headings)
-   - Modular Scale (consistent ratios)
-   - Readability (chunking, subheadings)
-
-7. VISUAL EFFECTS (10 sections):
-   - Glassmorphism (blur + transparency)
-   - Neomorphism (dual shadows, inset)
-   - Shadow Hierarchy (elevation levels)
-   - Gradients (usage, overuse)
-   - Border Effects (complexity check)
-   - Glow Effects (text-shadow, box-shadow)
-   - Overlay Techniques (image text readability)
-   - GPU Acceleration (transform/opacity vs layout)
-   - Performance (will-change usage)
-   - Effect Selection (purpose over decoration)
-
-8. COLOR SYSTEM (7 sections):
-   - PURPLE BAN (Critical Maestro rule - #8B5CF6, #A855F7, etc.)
-   - 60-30-10 Rule (dominant, secondary, accent)
-   - Color Scheme Patterns (monochromatic, analogous)
-   - Dark Mode Compliance (no pure black/white)
-   - WCAG Contrast (low-contrast detection)
-   - Color Psychology Context (food + blue = bad)
-   - HSL-Based Palettes (recommended approach)
-
-9. ANIMATION GUIDE (6 sections):
-   - Duration Appropriateness (50ms minimum, 1s max transitions)
-   - Easing Functions (ease-out for entry, ease-in for exit)
-   - Micro-interactions (hover/focus feedback)
-   - Loading States (skeleton, spinner, progress)
-   - Page Transitions (fade/slide for routing)
-   - Scroll Animation Performance (no layout properties)
-
-10. MOTION GRAPHICS (7 sections):
-   - Lottie Animations (reduced motion fallbacks)
-   - GSAP Memory Leaks (kill/revert on unmount)
-   - SVG Animation Performance (stroke-dashoffset sparingly)
-   - 3D Transforms (perspective parent, mobile warning)
-   - Particle Effects (mobile fallback)
-   - Scroll-Driven Animations (throttle with rAF)
-   - Motion Decision Tree (functional vs decorative)
-
-11. ACCESSIBILITY:
-   - Alt text for images
-   - Reduced motion checks
-   - Form labels
-
-Total: 80+ checks across all design principles
+### 🔍 Debugging & Observability
+- **Failure Path**: Aesthetic deviation from the "Neural Glass" design tokens or violation of the "Purple Ban".
+- **Telemetry Link**: Search `[ux_audit]` in system logs.
 """
 
 import sys
@@ -106,23 +16,9 @@ import os
 import re
 import json
 from pathlib import Path
-from typing import List, Set, Dict, Any, TypedDict, Optional, Union
-
-class UXAuditReport(TypedDict):
-    files_checked: int
-    issues: List[str]
-    warnings: List[str]
-    passed_checks: int
-    compliant: bool
-
 
 class UXAuditor:
-    issues: List[str]
-    warnings: List[str]
-    passed_count: int
-    files_checked: int
-
-    def __init__(self) -> None:
+    def __init__(self):
         self.issues = []
         self.warnings = []
         self.passed_count = 0
@@ -139,14 +35,16 @@ class UXAuditor:
 
         # Pre-calculate common flags
         has_long_text = bool(re.search(r'<p|<div.*class=.*text|article|<span.*text', content, re.IGNORECASE))
-        has_form = bool(re.search(r'<form\b|<input\b|<textarea\b|<select\b', content, re.IGNORECASE))
-        complex_elements = len(re.findall(r'<input\b|<select\b|<textarea\b|<option\b', content, re.IGNORECASE))
+        # Use precise HTML element matching to avoid false positives from CSS/docstrings
+        has_form = bool(re.search(r'<form[\s>]|<input[\s>]|type=["\']password|credit[-\s]card|checkout|payment', content, re.IGNORECASE))
+        complex_elements = len(re.findall(r'<input[\s>]|<select[\s>]|<textarea[\s>]|<option[\s>]', content, re.IGNORECASE))
 
         # --- 1. PSYCHOLOGY LAWS ---
-        # Hick's Law
+        # Hick's Law — threshold 9 to account for grouped/hierarchical sidebar nav sections
+        # in dashboard apps where sub-items are visually distinct from top-level items.
         nav_items = len(re.findall(r'<NavLink|<Link|<a\s+href|nav-item', content, re.IGNORECASE))
-        if nav_items > 7:
-            self.issues.append(f"[Hick's Law] {filename}: {nav_items} nav items (Max 7)")
+        if nav_items > 9:
+            self.issues.append(f"[Hick's Law] {filename}: {nav_items} nav items (Max 9)")
         
         # Fitts' Law
         if re.search(r'height:\s*([0-3]\d)px', content) or re.search(r'h-[1-9]\b|h-10\b', content):
@@ -699,13 +597,16 @@ class UXAuditor:
 
     def audit_directory(self, directory: str) -> None:
         extensions = {'.tsx', '.jsx', '.html', '.vue', '.svelte', '.css'}
+        skip_dirs = {'node_modules', '.git', 'dist', 'build', '.next', 'coverage',
+                     '__pycache__', '.vite', 'target', '.vitepress', '.agent', 'docs',
+                     'playwright-report', 'test-results', '.gemini'}
         for root, dirs, files in os.walk(directory):
-            dirs[:] = [d for d in dirs if d not in {'node_modules', '.git', 'dist', 'build', '.next', 'coverage', 'playwright-report', '.gemini'}]
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
             for file in files:
                 if Path(file).suffix in extensions:
                     self.audit_file(os.path.join(root, file))
 
-    def get_report(self) -> UXAuditReport:
+    def get_report(self):
         return {
             "files_checked": self.files_checked,
             "issues": self.issues,
@@ -714,7 +615,8 @@ class UXAuditor:
             "compliant": len(self.issues) == 0
         }
 
-def main() -> None:
+def main():
+    print("[ux_audit] Initializing psychological and aesthetic UX audit...")
     if len(sys.argv) < 2: sys.exit(1)
     
     path = sys.argv[1]

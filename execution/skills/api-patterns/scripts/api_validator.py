@@ -1,17 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**API Validator - Checks API endpoints for best practices.**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[api_validator]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
+@docs ARCHITECTURE:Registry:Skills
+
+### AI Assist Note
+**📋 API Validator**: Validates API response structures and design patterns against sovereign Tadpole OS standards to prevent schema drift and ensure cross-module compatibility.
+
+### 🔍 Debugging & Observability
+- **Failure Path**: API response fails schema validation or breaks REST/GraphQL consistency rules.
+- **Telemetry Link**: Search `[api_validator]` in system logs.
+
 API Validator - Checks API endpoints for best practices.
 Validates OpenAPI specs, response formats, and common issues.
 """
@@ -19,7 +16,6 @@ import sys
 import json
 import re
 from pathlib import Path
-from typing import List, Dict, Any, Union, TypedDict
 
 # Fix Windows console encoding for Unicode output
 try:
@@ -28,7 +24,7 @@ try:
 except AttributeError:
     pass  # Python < 3.7
 
-def find_api_files(project_path: Path) -> List[Path]:
+def find_api_files(project_path: Path) -> list:
     """Find API-related files."""
     patterns = [
         "**/*api*.ts", "**/*api*.js", "**/*api*.py",
@@ -47,14 +43,7 @@ def find_api_files(project_path: Path) -> List[Path]:
     # Exclude node_modules, etc.
     return [f for f in files if not any(x in str(f) for x in ['node_modules', '.git', 'dist', 'build', '__pycache__'])]
 
-class AuditResult(TypedDict, total=False):
-    file: str
-    passed: List[str]
-    issues: List[str]
-    type: str
-
-
-def check_openapi_spec(file_path: Path) -> Dict[str, Any]:
+def check_openapi_spec(file_path: Path) -> dict:
     """Check OpenAPI/Swagger specification."""
     issues = []
     passed = []
@@ -111,7 +100,7 @@ def check_openapi_spec(file_path: Path) -> Dict[str, Any]:
     
     return {'file': str(file_path), 'passed': passed, 'issues': issues, 'type': 'openapi'}
 
-def check_api_code(file_path: Path) -> Dict[str, Any]:
+def check_api_code(file_path: Path) -> dict:
     """Check API code for common issues."""
     issues = []
     passed = []
@@ -179,7 +168,8 @@ def check_api_code(file_path: Path) -> Dict[str, Any]:
     
     return {'file': str(file_path), 'passed': passed, 'issues': issues, 'type': 'code'}
 
-def main() -> None:
+def main():
+    print("[api_validator] Initializing API validation audit...")
     target = sys.argv[1] if len(sys.argv) > 1 else "."
     project_path = Path(target)
     

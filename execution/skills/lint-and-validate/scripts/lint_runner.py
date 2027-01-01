@@ -1,26 +1,14 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**Lint Runner - Unified linting and type checking**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[lint_runner]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-Lint Runner - Unified linting and type checking
-Runs appropriate linters based on project type.
+@docs ARCHITECTURE:SovereignArchitecture
 
-Usage:
-    python lint_runner.py <project_path>
+### AI Assist Note
+**🛡️ Unified Lint Runner**: Standardizes the linting and type-checking process across multi-language projects in the Tadpole OS swarm. 
+Automatically detects Node.js (ESLint/TSC) or Python (Ruff/Mypy) environments and executes the appropriate compliance checks.
 
-Supports:
-    - Node.js: npm run lint, npx tsc --noEmit
-    - Python: ruff check, mypy
+### 🔍 Debugging & Observability
+- **Failure Path**: Linting rule violation or configuration mismatch in the sovereign environment.
+- **Telemetry Link**: Search `[lint_runner]` in system logs.
 """
 
 import subprocess
@@ -30,7 +18,6 @@ import platform
 import shutil
 from pathlib import Path
 from datetime import datetime
-from typing import List, Dict, Any, TypedDict, Optional, Union
 
 # Fix Windows console encoding
 try:
@@ -39,31 +26,24 @@ except:
     pass
 
 
-class LinterConfig(TypedDict):
-    name: str
-    cmd: List[str]
-
-
-class ProjectInfo(TypedDict):
-    type: str
-    linters: List[LinterConfig]
-
-
-def detect_project_type(project_path: Path) -> ProjectInfo:
-    """Detect project type and available linters."""
+def detect_project_type(project_path: Path) -> dict:
+    """Detect project type and available linters across Node, Python, and Rust."""
     result = {
         "type": "unknown",
-        "linters": []
+        "ecosystems": [],
+        "linters": [],
+        "warnings": []
     }
     
     # Node.js project
     package_json = project_path / "package.json"
     if package_json.exists():
-        result["type"] = "node"
         try:
             pkg = json.loads(package_json.read_text(encoding='utf-8'))
             scripts = pkg.get("scripts", {})
             deps = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+            
+            result["ecosystems"].append("node")
             
             # Check for lint script
             if "lint" in scripts:
@@ -75,31 +55,54 @@ def detect_project_type(project_path: Path) -> ProjectInfo:
             if "typescript" in deps or (project_path / "tsconfig.json").exists():
                 result["linters"].append({"name": "tsc", "cmd": ["npx", "tsc", "--noEmit"]})
                 
-        except:
-            pass
+        except json.JSONDecodeError as e:
+            result["warnings"].append(f"package.json JSONDecodeError: {e}")
+        except Exception as e:
+            result["warnings"].append(f"package.json read error: {e}")
     
     # Python project
-    if (project_path / "pyproject.toml").exists() or (project_path / "requirements.txt").exists():
-        result["type"] = "python"
+    if (project_path / "pyproject.toml").exists() or (project_path / "requirements.txt").exists() or (project_path / "execution").exists():
+        result["ecosystems"].append("python")
         
         # Check for ruff
-        result["linters"].append({"name": "ruff", "cmd": ["ruff", "check", "."]})
+        if shutil.which("ruff"):
+            result["linters"].append({"name": "ruff", "cmd": ["ruff", "check", "."]})
         
         # Check for mypy
         if (project_path / "mypy.ini").exists() or (project_path / "pyproject.toml").exists():
-            result["linters"].append({"name": "mypy", "cmd": ["mypy", "."]})
+            if shutil.which("mypy"):
+                result["linters"].append({"name": "mypy", "cmd": ["mypy", "."]})
+
+    # Rust project (Root workspace or server-rs)
+    cargo_root = project_path / "Cargo.toml"
+    server_cargo = project_path / "server-rs" / "Cargo.toml"
+    if cargo_root.exists() or server_cargo.exists():
+        result["ecosystems"].append("rust")
+        if shutil.which("cargo"):
+            if cargo_root.exists():
+                result["linters"].append({
+                    "name": "cargo check",
+                    "cmd": ["cargo", "check", "--workspace"],
+                    "cwd": str(project_path)
+                })
+            elif server_cargo.exists():
+                result["linters"].append({
+                    "name": "cargo check (server-rs)",
+                    "cmd": ["cargo", "check"],
+                    "cwd": str(project_path / "server-rs")
+                })
     
+    if not result["ecosystems"]:
+        result["type"] = "unknown"
+    elif len(result["ecosystems"]) == 1:
+        result["type"] = result["ecosystems"][0]
+    else:
+        result["type"] = f"polyglot ({', '.join(result['ecosystems'])})"
+
     return result
 
 
-class LinterResult(TypedDict):
-    name: str
-    passed: bool
-    output: str
-    error: str
-
-
-def run_linter(linter: LinterConfig, cwd: Path) -> LinterResult:
+def run_linter(linter: dict, cwd: Path) -> dict:
     """Run a single linter and return results."""
     result = {
         "name": linter["name"],
@@ -109,7 +112,8 @@ def run_linter(linter: LinterConfig, cwd: Path) -> LinterResult:
     }
     
     try:
-        cmd = linter["cmd"]
+        cmd = list(linter["cmd"])
+        target_cwd = Path(linter.get("cwd", cwd))
         
         # Windows compatibility for npm/npx
         if platform.system() == "Windows":
@@ -120,7 +124,7 @@ def run_linter(linter: LinterConfig, cwd: Path) -> LinterResult:
         
         proc = subprocess.run(
             cmd,
-            cwd=str(cwd),
+            cwd=str(target_cwd),
             capture_output=True,
             text=True,
             encoding='utf-8',
@@ -143,8 +147,12 @@ def run_linter(linter: LinterConfig, cwd: Path) -> LinterResult:
     return result
 
 
-def main() -> None:
-    project_path = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+def main():
+    print("[lint_runner] Initializing sovereign linting audit...")
+    if len(sys.argv) < 2:
+        project_path = Path(".").resolve()
+    else:
+        project_path = Path(sys.argv[1]).resolve()
     
     print(f"\n{'='*60}")
     print(f"[LINT RUNNER] Unified Linting")

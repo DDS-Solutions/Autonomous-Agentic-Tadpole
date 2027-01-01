@@ -1,25 +1,18 @@
-"""
-@docs ARCHITECTURE:Infrastructure:Execution
-
-### AI Assist Note
-**i18n Checker - Detects hardcoded strings and missing translations.**
-Advanced agentic logic and tool orchestration for the Tadpole OS swarm.
-
-### 🔍 Debugging & Observability
-- **Failure Path**: Script error, API failure, or logic drift in the 3-layer architecture.
-- **Telemetry Link**: Search `[i18n_checker]` in system logs.
-"""
-
 #!/usr/bin/env python3
 """
-i18n Checker - Detects hardcoded strings and missing translations.
-Scans for untranslated text in React, Vue, and Python files.
+@docs ARCHITECTURE:SovereignArchitecture
+
+### AI Assist Note
+**🌐 i18n Checker**: Scans the codebase for hardcoded strings and missing translations to ensure 100% localization parity and sovereign linguistic accessibility across all supported locales.
+
+### 🔍 Debugging & Observability
+- **Failure Path**: Missing locale keys in `en.json` or untranslated string literals detected in high-traffic components.
+- **Telemetry Link**: Search `[i18n_checker]` in system logs.
 """
 import sys
 import re
 import json
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Set
 
 # Fix Windows console encoding for Unicode output
 try:
@@ -210,6 +203,7 @@ def check_hardcoded_strings(project_path: Path) -> dict:
     return {'passed': passed, 'issues': issues}
 
 def main():
+    print("[i18n_checker] Initializing localization parity audit...")
     target = sys.argv[1] if len(sys.argv) > 1 else "."
     project_path = Path(target)
     
